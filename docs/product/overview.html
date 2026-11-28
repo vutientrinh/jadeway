@@ -1,0 +1,287 @@
+<title>Marketplace Bank Plan</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one reading column (max 1180px) of stacked sections — summary, system map, money path, saga, roadmap, screens, features; filters drive the last three. */
+:root{
+  --bg:#f6f8f8; --surface:#ffffff; --sunk:#edf1f1; --line:#d9e1e1; --fg:#15201f; --muted:#5a6968;
+  --accent:#0b6e65; --accent-weak:#d7ece9; --accent-fg:#ffffff;
+  --money-in:#1f7a3a; --money-out:#a23a2b; --warn:#8a5a00; --kafka:#4a3f8f; --kafka-weak:#e6e3f5;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f1515; --surface:#161e1d; --sunk:#1c2625; --line:#2b3837; --fg:#e4ecea; --muted:#94a5a3;
+  --accent:#4fc2b4; --accent-weak:#143a36; --accent-fg:#06201d;
+  --money-in:#6fd08a; --money-out:#f08a78; --warn:#e6b45a; --kafka:#b3a8f0; --kafka-weak:#2a2549; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1515; --surface:#161e1d; --sunk:#1c2625; --line:#2b3837; --fg:#e4ecea; --muted:#94a5a3;
+  --accent:#4fc2b4; --accent-weak:#143a36; --accent-fg:#06201d;
+  --money-in:#6fd08a; --money-out:#f08a78; --warn:#e6b45a; --kafka:#b3a8f0; --kafka-weak:#2a2549; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.55}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 64px;display:flex;flex-direction:column;gap:48px}
+h1,h2,h3{text-wrap:balance;margin:0;line-height:1.2}
+h1{font-size:clamp(26px,4vw,36px);font-weight:700;letter-spacing:-.01em}
+h2{font-size:22px;font-weight:600}
+h3{font-size:15px;font-weight:600}
+p{margin:0;max-width:68ch}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.muted{color:var(--muted)}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+section{display:flex;flex-direction:column;gap:16px}
+.sec-head{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:20px}
+header{display:flex;flex-direction:column;gap:14px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.facts div{background:var(--surface);padding:14px 16px;display:flex;flex-direction:column;gap:2px}
+.facts b{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.facts span{color:var(--muted);font-size:13px}
+.brief{border-left:3px solid var(--accent);padding:4px 0 4px 16px;font-size:16px}
+
+/* system map */
+.map{display:flex;flex-direction:column;gap:10px}
+.layer{display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:start}
+.layer>.lbl{font-family:var(--mono);font-size:12px;color:var(--muted);padding-top:9px;text-transform:uppercase;letter-spacing:.05em}
+.boxes{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:14px;display:flex;flex-direction:column}
+.box small{color:var(--muted);font-size:12px}
+.box.svc{border-color:var(--accent)}
+.box.svc b{color:var(--accent);font-weight:600}
+.box.ext{border-style:dashed}
+.bus{background:var(--kafka-weak);color:var(--kafka);border-radius:8px;padding:8px 12px;font-family:var(--mono);font-size:13px}
+.bus.gw{background:var(--sunk);color:var(--fg)}
+
+/* money path */
+.path{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;counter-reset:step}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px;counter-increment:step}
+.step h3::before{content:counter(step) ". ";color:var(--muted);font-family:var(--mono);font-weight:500}
+.je{font-family:var(--mono);font-size:12.5px;display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;font-variant-numeric:tabular-nums}
+.je .dr{color:var(--money-out)} .je .cr{color:var(--money-in)}
+.je .amt{text-align:right}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.legend b{font-family:var(--mono);font-weight:500}
+
+pre.mermaid{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;overflow-x:auto;margin:0}
+
+/* filters */
+.filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:5px 12px;cursor:pointer}
+.chip:hover{border-color:var(--accent)}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.chip:focus-visible,.phase:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sticky{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:10px;border-bottom:1px solid var(--line)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+
+/* roadmap */
+.phases{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.phase{text-align:left;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px;cursor:pointer}
+.phase[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.phase .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.tag{font-family:var(--mono);font-size:12px;background:var(--accent-weak);color:var(--accent);border-radius:4px;padding:1px 6px;white-space:nowrap}
+.phase .demo{font-size:13.5px;border-top:1px dashed var(--line);padding-top:8px}
+.phase .demo b{font-weight:600}
+.counts{font-size:12.5px;color:var(--muted);font-family:var(--mono)}
+
+/* screens and features */
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
+.group{display:flex;flex-direction:column;gap:6px;min-width:0}
+.group h3{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.group h3 span{font-family:var(--mono);font-weight:400;color:var(--muted);font-size:12.5px}
+ul.items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+ul.items li{display:grid;grid-template-columns:52px 1fr auto;gap:8px;padding:4px 0;font-size:13.5px;border-bottom:1px solid var(--sunk);align-items:baseline}
+ul.items li .id{font-family:var(--mono);font-size:12px;color:var(--muted)}
+ul.items li .ph{font-family:var(--mono);font-size:11.5px;color:var(--accent)}
+.empty{color:var(--muted);font-size:13px;font-style:italic}
+.files{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}
+.files div{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13.5px}
+.files code{font-family:var(--mono);font-size:12.5px;color:var(--accent)}
+@media (max-width:560px){.layer{grid-template-columns:1fr}.layer>.lbl{padding-top:0}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+<header>
+  <span class="eyebrow">Product plan · draft v0.1 · 5 Nov 2026</span>
+  <h1>A marketplace with its own bank inside</h1>
+  <p class="brief">Many sellers sell to shoppers on web and mobile. Shoppers keep money in an e-wallet: they top up from their bank, <b>1 VND paid in = 1 VND of balance</b>, then buy things or send money to each other. The platform holds the money until delivery, then pays sellers minus commission. Staff run it all from an ERP back office.</p>
+  <p class="muted">Built to learn how e-commerce, payments and banking work: Kafka workflows, sagas, double-entry ledger, escrow, settlement and reconciliation. Banks, card network, carriers and eKYC are simulated.</p>
+  <div class="facts" id="facts"></div>
+</header>
+
+<section>
+  <div class="sec-head"><span class="eyebrow">System map</span><h2>Five apps, one platform, everything connected by Kafka</h2></div>
+  <div class="map">
+    <div class="layer"><div class="lbl">Apps</div><div class="boxes">
+      <div class="box">Shopper web<small>shop + personal wallet</small></div>
+      <div class="box">Shopper mobile<small>React Native · push, QR, biometrics</small></div>
+      <div class="box">Seller portal<small>products, orders, earnings</small></div>
+      <div class="box">Admin / ERP<small>staff, by role</small></div>
+      <div class="box ext">Bank-sim console<small>you play the bank</small></div>
+    </div></div>
+    <div class="layer"><div class="lbl">Edge</div><div class="bus gw">API gateway · login (JWT) · roles · rate limits</div></div>
+    <div class="layer"><div class="lbl">Services</div><div class="boxes">
+      <div class="box svc"><b>identity</b><small>users, OTP, roles, devices</small></div>
+      <div class="box svc"><b>commerce</b><small>catalog, sellers, cart, orders, stock, shipping, returns</small></div>
+      <div class="box svc"><b>payment</b><small>payments, wallet, ledger, escrow, payouts (grows from today's payment/)</small></div>
+      <div class="box svc"><b>erp</b><small>purchasing, accounting, invoices, staff</small></div>
+      <div class="box svc"><b>notification</b><small>email, SMS, push, in-app</small></div>
+    </div></div>
+    <div class="layer"><div class="lbl">Events</div><div class="bus">Kafka · order · inventory · payment · wallet · ledger · settlement · shipping · return · banksim · risk  (outbox → topic → inbox, retry → DLT)</div></div>
+    <div class="layer"><div class="lbl">Simulated</div><div class="boxes">
+      <div class="box ext">Bank / NAPAS / VietQR</div>
+      <div class="box ext">Card network + 3DS</div>
+      <div class="box ext">Carrier</div>
+      <div class="box ext">eKYC</div>
+      <div class="box ext">E-invoice</div>
+    </div></div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="eyebrow">Follow the money</span><h2>One 100,000 ₫ purchase, through the ledger</h2>
+  <p class="muted">Every move is a double-entry journal: debits equal credits, nothing is edited, balances come from the ledger.</p></div>
+  <div class="legend"><span><b class="dr" style="color:var(--money-out)">Dr</b> money leaves this account</span><span><b style="color:var(--money-in)">Cr</b> money arrives in this account</span></div>
+  <div class="path" id="path"></div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="eyebrow">Main workflow</span><h2>Checkout saga across services</h2>
+  <p class="muted">Stock is reserved for 15 minutes. If payment fails or expires, every step is undone. If payment arrives after a cancel, the money is refunded automatically.</p></div>
+<pre class="mermaid">
+sequenceDiagram
+  actor S as Shopper
+  participant C as commerce
+  participant K as Kafka
+  participant P as payment
+  participant B as bank-sim
+  S->>C: Place order (Idempotency-Key)
+  C->>C: Parent order + one order per seller, reserve stock 15 min
+  C-->>K: OrderPlaced
+  K-->>P: OrderPlaced
+  P->>P: Create payment intent
+  alt Wallet
+    P->>P: Hold balance, OTP if over 2,000,000, capture to escrow
+  else VietQR
+    P-->>S: QR + reference
+    S->>B: Pay from bank account
+    B-->>K: IncomingTransferReceived
+    K-->>P: match reference, credit escrow
+  end
+  P-->>K: PaymentSucceeded / PaymentFailed
+  K-->>C: Succeeded: orders PAID, notify sellers
+  K-->>C: Failed or expired: cancel, release stock
+</pre>
+</section>
+
+<section>
+  <div class="sec-head"><span class="eyebrow">Roadmap</span><h2>Eight phases, each ending in a demo</h2>
+  <p class="muted">Pick a phase to filter the screens and features below.</p></div>
+  <div class="phases" id="phases"></div>
+</section>
+
+<div class="sticky" id="filterbar">
+  <div class="filters" id="phaseChips" role="group" aria-label="Filter by phase"></div>
+</div>
+
+<section>
+  <div class="sec-head"><span class="eyebrow">Screens</span><h2 id="scrTitle">Screens by app</h2></div>
+  <div class="filters" id="appChips" role="group" aria-label="Filter by app"></div>
+  <div class="cols" id="screens"></div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="eyebrow">Features</span><h2 id="featTitle">Feature catalog</h2>
+  <p class="muted">Channels: W shopper web · M mobile · S seller portal · A admin/ERP · B bank-sim · — backend only.</p></div>
+  <div class="cols" id="features"></div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="eyebrow">Specs for the dev team</span><h2>Where the detail lives</h2></div>
+  <div class="files">
+    <div><code>docs/product/README.md</code><br>Client brief, actors, glossary, assumptions, open questions</div>
+    <div><code>business-rules.md</code><br>Money, ledger, wallet, KYC limits, escrow, refunds, states</div>
+    <div><code>features.md</code><br>Every feature with ID, channel, phase, priority</div>
+    <div><code>flows-and-events.md</code><br>Workflows step by step, Kafka topics and events</div>
+    <div><code>screens-web.md</code><br>Storefront, seller portal, admin/ERP, bank-sim screens</div>
+    <div><code>screens-mobile.md</code><br>Shopper app screens, push notifications</div>
+    <div><code>roadmap.md</code><br>Phases, demos, what you learn</div>
+  </div>
+</section>
+</div>
+
+<script>
+const PHASES=[
+ {id:"P0",name:"Payment flow MVP",size:"in progress",goal:"Order → payment → Kafka → status, admin web on mock data.",demo:"Watch a payment go PENDING → PROCESSING → COMPLETED live."},
+ {id:"P1",name:"Banking foundation",size:"3–4 weeks",goal:"Login, ledger, wallet, top-up, send money, bank simulator.",demo:"Two users top up 500,000; A sends 120,000 to B; admin traces every VND."},
+ {id:"P2",name:"Marketplace core",size:"4–5 weeks",goal:"Sellers, catalog, cart, checkout saga, pay by wallet or QR, escrow.",demo:"Buy from two sellers in one checkout; two shoppers race for the last item."},
+ {id:"P3",name:"Fulfillment, payouts, mobile",size:"4–5 weeks",goal:"Shipping sim, escrow release, commission, payouts, returns; shopper mobile app.",demo:"Delivered order pays the seller net of 5% + VAT; seller withdraws; return refunds instantly."},
+ {id:"P4",name:"Banking depth & risk",size:"3–4 weeks",goal:"Card + 3DS, eKYC tiers and limits, withdraw, smart OTP, risk rules, four-eyes approval.",demo:"Hit a limit, upgrade by eKYC, send 30M with OTP; risk holds a transfer, analyst releases it."},
+ {id:"P5",name:"ERP",size:"4–6 weeks",goal:"Warehouses, purchasing, first-party shop, accounting, invoices, VAT, staff.",demo:"Buy 100 units from a supplier, sell 10; P&L and balance sheet balance."},
+ {id:"P6",name:"Reliability & operations",size:"2–3 weeks",goal:"Reconciliation, DLT replay, monitoring, chaos and load tests.",demo:"Inject duplicate bank callbacks; reconciliation finds and fixes the breaks."},
+ {id:"P7",name:"Extensions",size:"open",goal:"Vouchers, flash sale, loyalty, reviews, COD, seller app.",demo:"Pick by interest."}
+];
+const S=(app,list)=>list.map(([id,name,ph])=>({app,id,name,ph}));
+const SCREENS=[
+ ...S("Shopper web",[["W-01","Register","P1"],["W-02","Verify OTP","P1"],["W-03","Login","P1"],["W-04","Forgot password","P1"],["W-10","Home","P2"],["W-11","Search results","P2"],["W-12","Category","P2"],["W-13","Product detail","P2"],["W-14","Seller shop","P2"],["W-15","Cart","P2"],["W-16","Checkout","P2"],["W-17","Payment step (QR / OTP / 3DS)","P2"],["W-18","Order success","P2"],["W-19","My orders","P2"],["W-20","Order detail & tracking","P2"],["W-21","Return request","P3"],["W-22","Return / dispute detail","P3"],["W-30","Wallet home","P1"],["W-31","Top up","P1"],["W-32","Top-up status (VietQR)","P1"],["W-33","Send money","P1"],["W-34","Transfer receipt","P1"],["W-35","Request money","P4"],["W-36","Withdraw","P4"],["W-37","Linked banks","P4"],["W-38","Statement","P1"],["W-39","Transaction detail","P1"],["W-40","My QR","P1"],["W-50","Profile & addresses","P1"],["W-51","Verify identity (KYC)","P1"],["W-52","Security & devices","P4"],["W-53","Notifications","P3"],["W-54","Help","P3"]]),
+ ...S("Shopper mobile",[["M-01","Intro","P3"],["M-02","Register + OTP","P3"],["M-03","Login / biometric","P3"],["M-04","PIN & biometric setup","P4"],["M-05","Smart OTP","P4"],["M-10","Home","P3"],["M-11","Search","P3"],["M-12","Categories","P3"],["M-13","Product detail","P3"],["M-14","Shop page","P3"],["M-15","Cart","P3"],["M-16","Checkout","P3"],["M-17","Payment step","P3"],["M-18","Order success","P3"],["M-19","My orders","P3"],["M-20","Order detail","P3"],["M-21","Return request","P3"],["M-30","Wallet home","P3"],["M-31","Scan QR","P3"],["M-32","Send money","P3"],["M-33","Request money","P4"],["M-34","Top up","P3"],["M-35","Withdraw","P4"],["M-36","Linked banks","P4"],["M-37","Statement","P3"],["M-38","My QR","P3"],["M-50","Me","P3"],["M-51","eKYC camera","P4"],["M-52","Security","P4"],["M-53","Notifications","P3"]]),
+ ...S("Seller portal",[["S-01","Onboarding wizard","P2"],["S-02","Dashboard","P2"],["S-03","Products","P2"],["S-04","Product editor","P2"],["S-05","Inventory","P2"],["S-06","Order queue","P2"],["S-07","Order detail","P2"],["S-08","Returns","P3"],["S-09","Finance & withdraw","P3"],["S-10","Settlement detail","P3"],["S-11","Invoices","P3"],["S-12","Promotions","P7"],["S-13","Settings & staff","P2"]]),
+ ...S("Admin / ERP",[["A-01","Exec dashboard","P2"],["A-02","Customers","P2"],["A-03","Customer 360","P2"],["A-04","KYC review","P4"],["A-10","Sellers","P2"],["A-11","Seller 360","P2"],["A-12","Categories","P2"],["A-13","Listing moderation","P2"],["A-14","Orders","P2"],["A-15","Order detail + saga trace","P2"],["A-16","Returns & disputes","P3"],["A-20","Payments","P0"],["A-21","Wallets","P1"],["A-22","Top-ups, transfers, withdrawals","P1"],["A-23","Ledger explorer","P1"],["A-24","Ledger adjustments","P4"],["A-25","Settlements","P3"],["A-26","Payout approvals","P3"],["A-27","Reconciliation","P6"],["A-30","Risk alerts","P4"],["A-31","Risk case","P4"],["A-32","Risk rules","P4"],["A-33","Audit log","P1"],["A-40","Warehouses","P5"],["A-41","Inventory","P5"],["A-42","Suppliers","P5"],["A-43","Purchase orders","P5"],["A-44","Supplier invoices (AP)","P5"],["A-45","GL journals","P5"],["A-46","Financial reports","P5"],["A-47","E-invoices","P5"],["A-48","Staff & roles","P5"],["A-50","Settings & limits","P1"],["A-51","Notification templates","P3"],["A-52","Event monitor","P0"],["A-53","Promotions","P7"]]),
+ ...S("Bank-sim console",[["B-01","Bank accounts","P1"],["B-02","Make a transfer","P1"],["B-03","Card simulator + 3DS","P4"],["B-04","Incoming payouts","P3"],["B-05","Statements","P3"],["B-06","Failure injection","P1"]])
+];
+const F=(mod,list)=>list.map(([id,name,ch,ph])=>({mod,id,name,ch,ph}));
+const FEATURES=[
+ ...F("Identity & access",[["IAM-01","Register + SMS OTP","W M","P1"],["IAM-02","Login, JWT, refresh","W M S A","P1"],["IAM-03","Reset password","W M S","P1"],["IAM-04","Roles & permissions","A","P1"],["IAM-05","Staff accounts","A","P1"],["IAM-06","Devices, new-device OTP","W M","P4"],["IAM-07","Step-up OTP","W M S","P1"],["IAM-08","Biometric unlock","M","P4"],["IAM-09","Lockout, rate limits","—","P1"]]),
+ ...F("Customer & KYC",[["KYC-01","Profile & addresses","W M","P1"],["KYC-02","Tier 1 → wallet opened","W M","P1"],["KYC-03","eKYC tier 2","W M","P4"],["KYC-04","KYC review queue","A","P4"],["KYC-05","Watchlist check","—","P4"],["KYC-06","Customer 360","A","P2"]]),
+ ...F("Wallet & ledger",[["WAL-01","Double-entry ledger engine","—","P1"],["WAL-02","Wallet home","W M","P1"],["WAL-03","Top-up via VietQR","W M B","P1"],["WAL-04","Top-up from linked bank","W M","P4"],["WAL-05","Statement + export","W M S","P1"],["WAL-06","Transaction detail","W M S A","P1"],["WAL-07","Send money to another user","W M","P1"],["WAL-08","Link bank account","W M S","P4"],["WAL-09","Withdraw to bank","W M S","P4"],["WAL-10","Limits by KYC tier","—","P4"],["WAL-11","Ledger explorer","A","P1"],["WAL-12","Manual adjustment (4-eyes)","A","P4"],["WAL-13","My QR / payment link","W M","P1"],["WAL-14","Request money","W M","P4"],["WAL-15","Transfer receipt","W M","P1"]]),
+ ...F("Catalog & sellers",[["CAT-01","Seller onboarding","S","P2"],["CAT-02","Seller approval","A","P2"],["CAT-03","Categories","A","P2"],["CAT-04","Products & variants","S A","P2"],["CAT-05","Listing moderation","A","P2"],["CAT-06","Search & filters","W M","P2"],["CAT-07","Product & shop pages","W M","P2"],["CAT-08","Reviews","W M S","P7"],["CAT-09","Bulk import","S","P5"]]),
+ ...F("Cart, checkout, orders",[["ORD-01","Cart by seller","W M","P2"],["ORD-02","Checkout","W M","P2"],["ORD-03","Checkout saga","—","P2"],["ORD-04","Order split per seller","—","P2"],["ORD-05","My orders","W M","P2"],["ORD-06","Cancel + auto refund","W M S","P2"],["ORD-07","Seller order queue","S","P2"],["ORD-08","Auto-cancel jobs","—","P2"],["ORD-09","Admin order tools","A","P2"]]),
+ ...F("Payments",[["PAY-01","Payment intent API","—","P2"],["PAY-02","Pay with wallet","W M","P2"],["PAY-03","Pay with VietQR","W M B","P2"],["PAY-04","Card + 3DS","W M B","P4"],["PAY-05","Refunds","A S","P3"],["PAY-06","Payment monitor","A","P2"],["PAY-07","Saved cards","W M","P4"],["PAY-08","Cash on delivery","W M","P7"]]),
+ ...F("Inventory & fulfillment",[["FUL-01","Stock & movements","S A","P2"],["FUL-02","Reservation with TTL","—","P2"],["FUL-03","Shipments & tracking","S W M A","P3"],["FUL-04","Delivery / failed delivery","—","P3"],["FUL-05","Multi-warehouse","A","P5"],["FUL-06","Low-stock alerts","S A","P5"]]),
+ ...F("Settlement & payout",[["STL-01","Escrow per seller order","—","P2"],["STL-02","Escrow release + commission","—","P3"],["STL-03","Seller finance","S","P3"],["STL-04","Seller withdrawal","S","P3"],["STL-05","Payout approval","A","P4"],["STL-06","Commission plans","A","P3"],["STL-07","Card settlement file","—","P4"]]),
+ ...F("Returns & disputes",[["RET-01","Return request","W M","P3"],["RET-02","Seller accept / reject","S","P3"],["RET-03","Dispute decision","W M A","P3"]]),
+ ...F("Risk & audit",[["RSK-01","Audit log","A","P1"],["RSK-02","Risk rule engine","A","P4"],["RSK-03","Alerts & cases","A","P4"],["RSK-04","System config","A","P1"]]),
+ ...F("Reconciliation & ops",[["REC-01","Bank vs ledger reconciliation","A","P6"],["REC-02","Payment vs order check","A","P6"],["REC-03","Event monitor + DLT replay","A","P0"],["REC-04","Metrics & tracing","—","P6"]]),
+ ...F("ERP",[["ERP-01","Suppliers","A","P5"],["ERP-02","Purchase orders","A","P5"],["ERP-03","Supplier invoices","A","P5"],["ERP-04","General ledger","A","P5"],["ERP-05","Financial reports, VAT","A","P5"],["ERP-06","E-invoices","A S","P5"],["ERP-07","Staff & departments","A","P5"],["ERP-08","Business dashboards","A","P5"]]),
+ ...F("Notifications",[["NOT-01","Notification center","W M S A","P3"],["NOT-02","Email / SMS / push","—","P3"],["NOT-03","Templates","A","P3"]]),
+ ...F("Promotions",[["PRM-01","Vouchers","W M S A","P7"],["PRM-02","Flash sale","W M A","P7"],["PRM-03","Loyalty points","W M","P7"]]),
+ ...F("Simulators",[["SIM-01","Bank accounts & transfers","B","P1"],["SIM-02","Payouts & statements","B","P3"],["SIM-03","Card network","B","P4"],["SIM-04","Failure injection","B","P1"],["SIM-05","Carrier","—","P3"],["SIM-06","eKYC","—","P4"]])
+];
+const MONEY=[
+ ["Top up","Shopper pays 100,000 from their bank (bank-sim) to the platform account.",[["Dr","Platform bank","100,000"],["Cr","Shopper wallet","100,000"]]],
+ ["Pay for the order","Wallet balance moves into escrow for this seller order.",[["Dr","Shopper wallet","100,000"],["Cr","Escrow","100,000"]]],
+ ["Delivered + 7 days","Escrow released: seller gets net, platform earns 5% commission + 10% VAT on it.",[["Dr","Escrow","100,000"],["Cr","Seller wallet","94,500"],["Cr","Commission revenue","5,000"],["Cr","VAT payable","500"]]],
+ ["Seller withdraws","Money leaves the seller wallet, then bank-sim confirms the payout.",[["Dr","Seller wallet","94,500"],["Cr","Payouts in transit","94,500"],["Dr","Payouts in transit","94,500"],["Cr","Platform bank","94,500"]]],
+ ["Or: send to a friend","Inside the system, one journal, no bank involved.",[["Dr","Wallet A","50,000"],["Cr","Wallet B","50,000"]]]
+];
+const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let phase="all", app="all";
+try{const h=location.hash.slice(1);if(/^P[0-7]$/.test(h))phase=h;}catch(e){}
+
+$("facts").innerHTML=[[5,"apps (web × 4 + mobile)"],[SCREENS.length,"screens specified"],[FEATURES.length,"features with IDs"],[8,"phases P0–P7"],[5,"simulated partners"]].map(([n,t])=>`<div><b>${n}</b><span>${t}</span></div>`).join("");
+$("path").innerHTML=MONEY.map(([t,d,lines])=>`<div class="step"><h3>${esc(t)}</h3><p class="muted" style="font-size:13.5px">${esc(d)}</p><div class="je">${lines.map(([k,a,v])=>`<span class="${k==="Dr"?"dr":"cr"}">${k}</span><span>${esc(a)}</span><span class="amt">${v} ₫</span>`).join("")}</div></div>`).join("");
+
+function render(){
+  const inP=x=>phase==="all"||x.ph===phase;
+  $("phases").innerHTML=PHASES.map(p=>{const sc=SCREENS.filter(s=>s.ph===p.id).length,fc=FEATURES.filter(f=>f.ph===p.id).length;
+    return `<button class="phase" type="button" data-p="${p.id}" aria-pressed="${phase===p.id}"><div class="top"><h3>${p.id} · ${esc(p.name)}</h3><span class="tag">${esc(p.size)}</span></div><p style="font-size:13.5px">${esc(p.goal)}</p><div class="counts">${sc} screens · ${fc} features</div><div class="demo"><b>Demo:</b> ${esc(p.demo)}</div></button>`}).join("");
+  $("phaseChips").innerHTML=`<span class="muted" style="font-size:13px;margin-right:4px">Phase</span>`+["all",...PHASES.map(p=>p.id)].map(p=>`<button class="chip" type="button" data-p="${p}" aria-pressed="${phase===p}">${p==="all"?"All":p}</button>`).join("");
+  const apps=[...new Set(SCREENS.map(s=>s.app))];
+  $("appChips").innerHTML=["all",...apps].map(a=>`<button class="chip" type="button" data-a="${esc(a)}" aria-pressed="${app===a}">${a==="all"?"All apps":esc(a)}</button>`).join("");
+  const label=phase==="all"?"":` in ${phase}`;
+  const scr=SCREENS.filter(s=>inP(s)&&(app==="all"||s.app===app));
+  $("scrTitle").textContent=`${scr.length} screens${label}`;
+  $("screens").innerHTML=apps.filter(a=>app==="all"||a===app).map(a=>{const l=scr.filter(s=>s.app===a);
+    return `<div class="group"><h3>${esc(a)}<span>${l.length}</span></h3>${l.length?`<ul class="items">${l.map(s=>`<li><span class="id">${s.id}</span><span>${esc(s.name)}</span><span class="ph">${s.ph}</span></li>`).join("")}</ul>`:`<p class="empty">No screens in this phase</p>`}</div>`}).join("");
+  const fea=FEATURES.filter(inP), mods=[...new Set(FEATURES.map(f=>f.mod))];
+  $("featTitle").textContent=`${fea.length} features${label}`;
+  $("features").innerHTML=mods.map(m=>{const l=fea.filter(f=>f.mod===m);if(!l.length)return"";
+    return `<div class="group"><h3>${esc(m)}<span>${l.length}</span></h3><ul class="items">${l.map(f=>`<li><span class="id">${f.id}</span><span>${esc(f.name)} <span class="muted mono" style="font-size:11.5px">${esc(f.ch)}</span></span><span class="ph">${f.ph}</span></li>`).join("")}</ul></div>`}).join("");
+}
+function setPhase(p){phase=(phase===p&&p!=="all")?"all":p;try{history.replaceState(null,"",phase==="all"?location.pathname+location.search:"#"+phase)}catch(e){}render()}
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.p){const fromCard=b.classList.contains("phase");setPhase(b.dataset.p);if(fromCard)$("filterbar").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}
+  else if(b.dataset.a){app=b.dataset.a;render();}});
+window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);phase=/^P[0-7]$/.test(h)?h:"all";render()});
+render();
+</script>
