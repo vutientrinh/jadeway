@@ -1,6 +1,6 @@
 # Backend guide — finish P0 (payment flow MVP) by hand
 
-> Written by the Lead on 2026-11-10 after reading every file in `payment/src`.
+> Written by the Lead on 2026-11-10 after reading every file in `backend/src`.
 > Goal for today: the roadmap's **P0 demo** on the real backend —
 > *create order → payment → watch PENDING → PROCESSING → COMPLETED/FAILED live*, plus the API shape
 > the web admin already uses on its mock (`frontend/src/api/types.ts`).
@@ -8,7 +8,7 @@
 > **TASK-009** (dashboard summary), **TASK-010** (outbox monitor).
 
 Each step has: **why → code → check**. Do the steps in order; every step leaves the app runnable.
-Package root below is `com.example.payment` → path `payment/src/main/java/com/example/payment/`.
+Package root below is `com.example.payment` → path `backend/src/main/java/com/example/payment/`.
 
 ---
 
@@ -52,7 +52,7 @@ Package root below is `com.example.payment` → path `payment/src/main/java/com/
 #### 0.1 Start only the infrastructure in Docker, run the app from IDE/terminal
 
 ```powershell
-cd payment
+cd backend
 docker compose up -d payment-postgres kafka
 ```
 
@@ -1829,7 +1829,7 @@ without a refresh. Expect a few mismatches. Note them for a fe-dev task, and don
 - Outbox `IN_PROGRESS` status (Step 10).
 - `PaymentHistory` also has `fromStatus` now, which is extra and harmless.
 
-Then update `payment/README.md` (endpoint table, money/time contract, executor + DLT) and the board.
+Then update `backend/README.md` (endpoint table, money/time contract, executor + DLT) and the board.
 
 ---
 

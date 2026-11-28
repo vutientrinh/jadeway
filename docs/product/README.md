@@ -65,7 +65,7 @@ Recommended build shape (Lead decision, revisit per phase): start as **4–5 dep
 so Kafka is meaningful but ops stay small:
 
 1. `commerce-service` — catalog, seller, cart, order, inventory, fulfillment, returns.
-2. `payment-service` (grows from today's `payment/`) — payments, wallet, ledger, settlement, payout.
+2. `payment-service` (grows from today's `backend/`) — payments, wallet, ledger, settlement, payout.
 3. `bank-simulator` — external bank/NAPAS/card network with failure injection.
 4. `identity-service` — users, auth, OTP, roles (can start inside commerce, extracted later).
 5. `erp-service` — purchasing, accounting, invoices, reports (Phase 5).

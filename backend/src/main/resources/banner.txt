@@ -1,0 +1,8 @@
+${AnsiColor.GREEN}     _             _
+    | |  __ _   __| |  ___  __      __   __ _  _   _
+ _  | | / _` | / _` | / _ \ \ \ /\ / /  / _` || | | |
+| |_| || (_| || (_| ||  __/  \ V  V /  | (_| || |_| |
+ \___/  \__,_| \__,_| \___|   \_/\_/    \__,_| \__, |
+                                               |___/${AnsiColor.DEFAULT}
+
+:: Jadeway Payment Service :: Spring Boot ${spring-boot.version}
