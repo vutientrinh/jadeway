@@ -4,7 +4,7 @@ Stack (proposal): **React Native + Expo + TypeScript**, sharing the API client, 
 money/status helpers with the web via `packages/*`. Same business rules and APIs as the web; the
 app adds native strengths: push, biometrics, camera (QR, eKYC), deep links, smart OTP.
 
-Navigation: **bottom tabs** — Home · Categories · Wallet (center, raised) · Cart · Me.
+Navigation: **bottom tabs** — Home · Wallet · Cart · Me.
 Modal stacks for checkout, send money, top-up, eKYC. Pull-to-refresh on every list; skeletons;
 offline banner; haptics on success; amounts shown large with tabular figures.
 
@@ -24,7 +24,7 @@ Mapping: most screens have a web twin (`W-xx`, see `screens-web.md`) — follow 
 | --- | --- | --- | --- | --- |
 | M-10 | Home | Search bar, **wallet balance chip** (tap → Wallet), quick actions (Scan QR, Top up, Send), banners, categories, deals, recommendations | W-10 | P3 |
 | M-11 | Search & results | Recent searches, suggestions, results grid, filter bottom sheet, sort | W-11 | P3 |
-| M-12 | Categories | Two-pane category browser | W-12 | P3 |
+| M-12 | Categories | Two-pane category browser; pushed screen opened from Home "See all" (no tab) | W-12 | P3 |
 | M-13 | Product detail | Image carousel (swipe, zoom), price, variant bottom sheet, seller card, reviews; sticky bar: Chat, Add to cart, Buy now | W-13 | P3 |
 | M-14 | Shop page | Seller header, products, categories | W-14 | P3 |
 | M-15 | Cart | Grouped by seller, swipe to delete, select, sticky total + Checkout | W-15 | P3 |
