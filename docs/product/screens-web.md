@@ -64,7 +64,7 @@ There are **four web apps** (one codebase can host them as separate route trees 
 | W-50 | `/me` | Profile, addresses | Edit, add address, default address | KYC-01 |
 | W-51 | `/me/verify` | KYC wizard: tier 1 form → tier 2 eKYC (ID front/back upload, selfie, review status) | Pending / approved / rejected with reason + retry | KYC-02/03 |
 | W-52 | `/me` (Profile tab) | Change password. No separate security page (user decision 2026-12-01); OTP method, devices list and login history are deferred | Change password; `/me/security` redirects to `/me` | IAM-06/07 |
-| W-53 | `/me/notifications` | Notification center (orders, wallet, promotions) + preferences | Mark read, open target | NOT-01 |
+| W-53 | `/notifications` | Notification center (orders, wallet, promotions) + preferences | Mark read, open target | NOT-01 |
 | W-54 | `/help` | FAQ, contact support, open ticket on order/transaction | | RET-03 |
 
 ---
