@@ -4,9 +4,14 @@
 > **v2 2026-11-23 (user approved `docs/design/DESIGN-PLAN-v2.md`):** product name **Jadeway**, a global product (no cultural
 > motifs), English + Vietnamese UI, page-layout system, imagery and motion systems. The plan holds the full specs; this file the rules.
 > This file is the single source for colour, type, radius, elevation and the signature element.
-> It **supersedes** the colour/type parts of `docs/design/tokens.md`, `tokens.json` and the
+> It **supersedes** the early token files (removed 2026-12-05) and the colour/type parts of the
 > `payment-design-system` skill (Inter/Geist, slate + blue). Component names, status rules, money
-> rules and screen rules from those files still apply.
+> rules and screen rules from that skill still apply.
+>
+> Component rules kept from the early component library: status uses a label and an icon; every
+> control is keyboard-operable with visible focus; money is right-aligned in tables with tabular
+> figures; table pagination is server-driven; a dialog returns focus to its trigger; a toast never
+> steals focus; a status timeline comes from server history, never from inferred transitions.
 
 ## 0. Brief
 
