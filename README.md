@@ -11,7 +11,7 @@ a React web app and an Expo mobile app, in one repository.
 | `tools/mock-server/` | Fake backend on `:4010`, reuses `frontend/src/mocks` | `cd tools/mock-server; npm ci; npm run mock` |
 | `docs/` | Product plan (`docs/product/`), design (`docs/design/DESIGN.md`), API contracts | — |
 
-Backend guides: [`backend/docs/`](backend/docs/).
+Docs: start with [`docs/OVERVIEW.md`](docs/OVERVIEW.md). Each part has its own `docs/` with a `README.md` (to do) and `DONE.md` (finished): [`backend/docs/`](backend/docs/), [`frontend/docs/`](frontend/docs/), [`apps/docs/`](apps/docs/).
 
 History: combined on 2026-11-28 from the repos `payment`, `frontend` and `apps` (now archived),
 with their full commit history.
