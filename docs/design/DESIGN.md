@@ -3,6 +3,8 @@
 > Owner: Lead · Decided 2026-11-09 (user asked to apply the `ui-taste` skill to web and mobile).
 > **v2 2026-11-23 (user approved `docs/design/DESIGN-PLAN-v2.md`):** product name **Jadeway**, a global product (no cultural
 > motifs), English + Vietnamese UI, page-layout system, imagery and motion systems. The plan holds the full specs; this file the rules.
+> **v3 2026-12-09 (user asked for controls that feel less generated):** radius scale 6/10/16/full,
+> light control borders, hover/pressed/focus states and the controls spec in §4.1.
 > This file is the single source for colour, type, radius, elevation and the signature element.
 > It **supersedes** the early token files (removed 2026-12-05) and the colour/type parts of the
 > `payment-design-system` skill (Inter/Geist, slate + blue). Component names, status rules, money
@@ -119,17 +121,137 @@ Rules:
 - Spacing: 4-based scale `0 2 4 8 12 16 20 24 32 40 48 64`. Mobile screen padding 16; admin sidebar 240.
 - **Web page widths:** every route uses `<Page width="full|wide|content|narrow">` (none / 1440 / 1200 / 720 px), side gutter
   `clamp(16px, 4vw, 48px)`, header and footer on the same container. No page-level `max-w-*` elsewhere. Spec: plan §4. Exception: sidebar shells (seller) use a full-width header (plan §4.1).
-- **Radius by hierarchy:** `sm 4` (chips, badges, table-cell controls) · `md 8` (buttons, inputs) ·
-  `lg 14` (cards, sheets, dialogs, product images) · `full` (avatars, pills, the cart badge).
-  Web: `--radius-sm/md/lg`; mobile: `radius.sm/md/lg/full`.
-- **Elevation (3 levels max):** 0 = border only (cards, list groups, the default) · 1 = popover/menu
-  (`0 4px 16px oklch(.235 .02 215 / .10)`) · 2 = dialog/sheet (`0 12px 32px oklch(.235 .02 215 / .16)`).
-  Dark mode: no shadows; use the lighter `popover` surface and a border.
+- **Radius by hierarchy (v3, 2026-12-09):** `sm 6` (badges, checkboxes, table-cell controls) · `md 10` (buttons,
+  inputs, selects, menus) · `lg 16` (cards, sheets, dialogs, product images) · `full` (avatars, chips, filter
+  tabs, the cart badge). Web: `--radius-sm/md/lg`; mobile: `radius.sm/md/lg/full`. Only these four; no
+  `rounded-xl`, `rounded-2xl` or bare `rounded`.
+- **Elevation (3 levels max):** 0 = border only (cards, list groups, the default), plus `--shadow-xs` on
+  controls (§4.1) · 1 = popover/menu (`0 4px 16px oklch(.235 .02 215 / .10)`) · 2 = dialog/sheet
+  (`0 12px 32px oklch(.235 .02 215 / .16)`). Dark mode: no shadows; use the lighter `popover` surface and a border.
 - Not everything is a card: lists are full-bleed rows with dividers (orders, statement, notifications);
   tables stay tables; only things you can pick up or act on as a unit (product, address, payment method)
   are cards.
-- Buttons: primary = filled brand teal; secondary = `input` border + foreground text; ghost for toolbars;
-  destructive = filled destructive only inside a confirm dialog. Height 40 web / 48 mobile.
+- Buttons and fields: see §4.1.
+
+### 4.1 Controls (v3, 2026-12-09)
+
+Goal: controls that feel like a real, well-made product: light borders, soft rounding, and a clear
+hover → pressed → focus sequence. The user asked for this after the v2 controls read as flat, heavy-outlined boxes.
+
+**New tokens** (web `index.css`, mobile `tokens.ts`; same values):
+
+| Token | Role | Light | Dark |
+| --- | --- | --- | --- |
+| `--field` | input / select / secondary-button fill | `#ffffff` | `#101a1c` |
+| `--control-border` | resting border of secondary buttons, segmented controls | `#c3d0d1` (1.6:1) | `#3b4a4d` |
+| `--field-border` | resting border of inputs, selects, textareas | `#a3b4b5` (2.1:1 on field) | `#46575a` (2.3:1) |
+| `--control-border-hover` | hovered border (buttons and fields) | `#798a8c` (3.6:1) | `#5f6f72` (3.3:1) |
+| `--primary-hover` | primary button hover | `#005b59` | `#78d4cc` |
+| `--primary-active` | primary button pressed | `#004f4d` | `#4ab8af` |
+| `--primary-soft` | soft button / selected tab fill | `color-mix(in oklch, var(--primary) 10%, var(--field))` | same formula |
+| `--shadow-xs` | lift for fields and secondary buttons | `0 1px 2px oklch(.235 .02 215 / .08)` | `0 0 0 0 transparent` (no shadow) |
+| `--focus-ring` | focus shadow: soft blur along the border, **no spread, no hard edge** (v3.2) | `0 0 4px color-mix(in oklch, var(--ring) 35%, transparent)` | `0 0 4px color-mix(in oklch, var(--ring) 45%, transparent)` |
+| `--error-ring` | same for invalid fields | `0 0 4px color-mix(in oklch, var(--destructive) 35%, transparent)` | `0 0 4px color-mix(in oklch, var(--destructive) 45%, transparent)` |
+
+**Focus (v3.1, user feedback 2026-12-09: the v3 ring read as a double outline):**
+- **The rule (user decision 2026-12-09, v3.2):** focus and error are a border colour change plus a small soft
+  shadow along that border (`--focus-ring` / `--error-ring`: 4 px blur, 0 spread). Never a solid band, a second
+  border, an outline or a gap.
+- **Fields:**
+  - On focus, the border changes to `ring` and gets `--focus-ring`.
+  - Invalid gets a `destructive` border, `--error-ring` and the message under the field. A field that is both
+    invalid and focused stays red.
+  - The `ring` border is 4.6:1 (light) and 8.9:1 (dark) against the field.
+- **Buttons, IconButtons and segments:** keyboard focus only (`:focus-visible`), which a mouse click doesn't trigger.
+  - Secondary buttons get the `ring` border and `--focus-ring`.
+  - Primary, soft and destructive buttons (no border) get only `--focus-ring`. The primary keeps its inset highlight.
+
+The `--input` token (3.5:1) is kept only for checkbox and radio outlines.
+
+**FE Lead decision on contrast (final, 2026-12-09):**
+- **Buttons** don't need a 3:1 border, because their text label identifies them. Secondary buttons use the light
+  `--control-border`.
+- **Fields** rest at 2.1:1 (`--field-border`), with a white fill, a shadow and a visible label above. They reach
+  3:1+ on hover and focus. The same border is used inside cards and dialogs (white on white), so forms look
+  the same everywhere.
+
+**Buttons** (one `Button` component, web + mobile; no hand-made `<button className=…>` outside `components/ui`):
+
+| Variant | Rest | Hover (web) | Pressed |
+| --- | --- | --- | --- |
+| `primary` | `primary` fill, `primary-foreground` text, `inset 0 1px 0 rgb(255 255 255 / .12)` + `--shadow-xs` | `--primary-hover` | `--primary-active`, translateY(1px), no shadow |
+| `secondary` | `--field` fill, `--control-border`, `--shadow-xs` | `muted` fill, `--control-border-hover` | `muted` fill, translateY(1px), no shadow |
+| `soft` (new) | `--primary-soft` fill, `primary` text, no border | primary 16% mix | primary 22% mix |
+| `ghost` | transparent | `muted` | primary 8% mix |
+| `destructive` | `destructive` fill, only inside a confirm dialog | darker by mixing 12% foreground | translateY(1px) |
+| `link` | `primary` text, no underline | underline | — |
+
+- Sizes: `sm` 32 px / 14 px text, `md` 40 / 14 (default), `lg` 48 / 16 (checkout, auth, mobile). Mobile
+  minimum 48. Padding x: 12 / 16 / 20. Icon gap 8. `IconButton`: square, same heights, `aria-label` required.
+- Weight 500 (600 for `lg` primary). Sentence case. No `→` after the label.
+- Disabled: 50% opacity, no hover, `cursor-not-allowed`. Loading: spinner replaces the leading icon,
+  label stays, width does not change, `aria-busy`.
+- Transitions: `background-color, border-color, box-shadow, transform` 120 ms standard easing.
+- One primary button per view area. In product cards the action is `soft` (not an outlined box).
+
+**Fields** (`Input`, `Select`, `Textarea`, `SearchInput`, `MoneyInput`; all share one field style):
+- Height 40 (`lg` 48 on mobile and auth), radius `md`, `--field` fill, `--field-border`, `--shadow-xs`,
+  16 px text, placeholder `muted-foreground`.
+- Hover: `--control-border-hover`. Focus: border `ring` + `--focus-ring`, no outline jump.
+  Invalid (`aria-invalid`): border `destructive` + destructive halo; the message sits under the field
+  with an icon. Disabled: `muted` fill, no shadow. Read-only: `muted` fill, normal text colour.
+- Label above (14 / 500), hint under (12.8, muted). Leading icon slot (search, phone country) and
+  trailing slot (clear, unit `₫`, show password).
+- `SearchInput` always has the leading search icon.
+
+**Selection controls:** filter tabs and status queues use a `SegmentedControl` (`muted` track, selected
+segment `--field` fill + `--shadow-xs`, radius full); `QueueTabs` with a count.
+**Sliding indicator (user request 2026-12-09):**
+- The selected pill is one indicator element that slides to the new segment, moving and resizing to its
+  width, rather than each segment painting its own background.
+- Motion: `base 200 ms`, standard easing, animating only `transform` and `width` (no layout shift).
+- The label colour of the old and new segment cross-fades in 120 ms.
+- On first render and on window resize the pill is placed without animation.
+- With `prefers-reduced-motion` it moves instantly.
+- Keyboard arrows move it the same way. The count chip stays inside its segment.
+- The same indicator is used for the web `QueueTabs` and, in TASK-050, the mobile segmented control (Reanimated). Checkbox and radio 18 px,
+radius `sm` / full, `--input` outline, `primary` when checked. Switch 36 × 20.
+
+**Menus, dropdowns and popovers (user request 2026-12-09)** apply to `DropdownMenu`, `PopoverPanel`, the
+`SearchCombobox` list and the DataTable column chooser.
+
+- **Theme:** a floating panel takes the theme of the control that opened it (its nearest `.light` / `.dark`
+  scope), not the page's. The panel is portalled, so it must copy that scope onto itself.
+- **Panel:**
+  - `popover` surface, 1 px `border`, radius `md`, padding 4, min-width 200, max-width min(90vw, 20rem).
+  - Elevation 1 (`--elevation-1`; the panel is a menu, not a dialog). 8 px from the trigger.
+- **Items:**
+  - Full width, radius `sm`, height 36 (44 when `pointer: coarse`), padding x 10, text 14 `foreground`, a 16 px
+    icon in `muted-foreground`.
+  - Hover and keyboard highlight use the `muted` fill (no outline). A destructive item uses `destructive` text and
+    sits last, after a divider.
+  - Disabled items are at 50% and are skipped by the arrow keys.
+- **Structure:**
+  - Optional group label (caption, `muted-foreground`, padding 6 10) and a 1 px `border` divider with 4 px margin.
+  - A selected single choice shows a trailing check icon. Multi-choice uses a checkbox row: the whole row is
+    clickable, with the checkbox at the start.
+- **Trigger:**
+  - A `Button` or `IconButton`, never a hand-made one.
+  - While open, the trigger keeps its hover look (`data-state=open`), and a trailing chevron rotates 180°.
+- **Motion:**
+  - Opening is a fade plus a scale from .97 to 1 (from the side nearest the trigger), 120 ms standard easing.
+    Closing is a fade, 80 ms exit easing.
+  - With reduced motion: fade only.
+- **Column chooser:**
+  - Rows show the column's header text, never its id.
+  - A footer action "Show all" resets the columns.
+  - The trigger reads "Columns" with a chevron. When columns are hidden, a count chip shows how many are
+    visible, e.g. `3/5`. row hover `muted` at 60 %; the whole row opens the detail (a trailing chevron icon
+for affordance) instead of an underlined "Open" link in every row. One scroll container per page: no
+inner scrollbar on a table that sits in a scrolling page; header stays sticky.
+
+**Type in components:** use only the scale tokens (`text-display … text-caption`) or `text-sm` / `text-xs`
+for dense UI. No `text-2xl`, `text-3xl`, `text-4xl` or `text-[Npx]`.
 
 Key screen wireframe (mobile wallet home, the identity screen):
 
