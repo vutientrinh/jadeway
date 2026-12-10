@@ -17,7 +17,11 @@ type Variant = { id; sku; options: Record<string,string>; price: Money; compareA
   stock: number; weightGrams: number };
 type ProductDetail = ProductSummary & { description: string; images: string[];
   attributes: {name: string; value: string}[]; options: {name: string; values: string[]}[];
-  variants: Variant[]; category: {slug; name}; status: 'DRAFT'|'PENDING_REVIEW'|'LIVE'|'REJECTED'|'HIDDEN' };
+  variants: Variant[]; category: {slug; name}; status: 'DRAFT'|'PENDING_REVIEW'|'LIVE'|'REJECTED'|'HIDDEN';
+  video?: {url: string; posterUrl: string; durationSeconds: number} };
+// video (G15, Lead 2026-12-10): at most ONE per product, mp4 H.264/AAC, ≤ 60 s, ≤ 50 MB, no transcoding;
+// posterUrl = the first image. Screens: S-04 editor (video slot), W-13 / M-13 PDP (the first gallery item
+// plays), A-13 moderation (play before approve). Uploads: api-contract item 14.
 type SellerOrderStatus = 'PENDING_PAYMENT'|'PAID'|'CONFIRMED'|'PACKED'|'SHIPPED'|'DELIVERED'
   |'COMPLETED'|'CANCELLED'|'RETURN_REQUESTED'|'RETURNED'|'REFUNDED'|'DELIVERY_FAILED';
 type PaymentIntentStatus = 'CREATED'|'PROCESSING'|'REQUIRES_ACTION'|'SUCCEEDED'|'FAILED'|'EXPIRED'|'CANCELLED';
@@ -52,7 +56,7 @@ Images in mock: generated inline SVG data URIs (no external hosts).
   amount > 2,000,000) · `POST /payment-intents/{id}/cancel`
 - Dev-only: `POST /dev/payment-intents/{id}/simulate {outcome:'SUCCEEDED'|'FAILED'}` (until VietQR is
   wired to bank-sim in TASK-017).
-- On SUCCEEDED: seller orders → PAID; on FAILED/EXPIRED/CANCELLED: orders CANCELLED, stock released.
+- On SUCCEEDED: seller orders → PAID. On FAILED: orders stay PENDING_PAYMENT (see Addendum B). On EXPIRED or an explicit cancel: orders CANCELLED, stock released.
 - Wallet charging goes through a **payment port** (`src/mocks/commerce/paymentPort.ts`:
   `charge(userId, amount, refs) → {ok} | {ok:false, reason}`); a fake implementation is used until
   TASK-017 connects it to the banking ledger (Dr 2010 shopper wallet / Cr 2030 escrow).
@@ -64,7 +68,7 @@ Images in mock: generated inline SVG data URIs (no external hosts).
 - `GET /me/orders/{id}` → summary + `items[{name, variantLabel, imageUrl, unitPrice, quantity, lineTotal}],
   shippingAddress, shippingFee, discount, total, payment{intentId, method, status, paidAt?},
   timeline[{status, at, note?}], shipment?{carrier, trackingNo, events[{status, at, location}]}`
-- `POST /me/orders/{id}/cancel {reason}` (before SHIPPED) · `POST /me/orders/{id}/confirm-received`
+- `POST /me/orders/{id}/cancel {reason}` (before SHIPPED) · `POST /me/orders/{id}/confirm-received` (records `receivedConfirmedAt`; COMPLETED only by the daily job after the return window, G12)
 - Tab mapping: TO_PAY=PENDING_PAYMENT, TO_SHIP=PAID|CONFIRMED|PACKED, SHIPPING=SHIPPED,
   DELIVERED=DELIVERED|COMPLETED, RETURNS=RETURN_REQUESTED|RETURNED|REFUNDED, CANCELLED=CANCELLED.
 
