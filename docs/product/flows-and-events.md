@@ -13,7 +13,7 @@
   breaking change = new `version`.
 - **Retries:** consumer retry topics with backoff (`<topic>.retry.1m`, `.retry.10m`), then
   `<topic>.dlt`; DLT is visible and replayable in the admin Event monitor.
-- **Sagas** are choreographed by events; each step has a compensation; every saga has a timeout.
+- **Sagas** are orchestrated by a state machine inside the monolith (B6–B7, G33); events are the trail. Each step has a compensation; every saga has a timeout.
 
 ## 2. Topics
 
@@ -65,7 +65,8 @@ payment (wallet): check limits + available ──> place hold ──> (OTP if ov
    └─ insufficient/declined ──> PaymentFailed
 commerce on PaymentSucceeded: seller orders → PAID, stock reservation → committed,
                               notify sellers ("New order")
-commerce on PaymentFailed/Expired: orders → CANCELLED, StockReleased
+commerce on PaymentFailed: orders stay PENDING_PAYMENT, stock stays reserved ("Pay again")
+commerce on PaymentExpired or explicit cancel: orders → CANCELLED, StockReleased
 ```
 Timeouts: reservation TTL 15 min = payment intent expiry. Lesson points: idempotent checkout
 (double click), concurrent last-item purchase, payment success arriving after order cancelled

@@ -5,8 +5,7 @@
 
 ## 1. Money
 
-- Currency VND only. Amounts are whole VND, stored as `NUMERIC(19,0)` (or `NUMERIC(19,2)` with
-  scale 0 enforced), transported as decimal strings (`"1790000"`). **No floats anywhere.**
+- Currency VND only. Amounts are whole VND, stored as `NUMERIC(19,0)`, transported as decimal strings (`"1790000"`). **No floats anywhere.**
 - Every money-moving API takes an `Idempotency-Key` header; the same key + same body returns the
   original result; same key + different body → `409`.
 - Rounding: commission and VAT round **half-up to whole VND**; the rounding remainder stays with
@@ -92,6 +91,7 @@ and **sum of all wallet + escrow + in-transit liabilities ≤ platform bank + re
   side exits: `CANCELLED` (before SHIPPED), `RETURN_REQUESTED → RETURNED/REFUNDED`,
   `DELIVERY_FAILED → RETURNED_TO_SELLER → REFUNDED`.
 - Parent order state is derived from its seller orders (all completed → COMPLETED, etc.).
+- "Confirm received" only records `receivedConfirmedAt`. **COMPLETED** comes from the daily job once the return window has passed (G12).
 
 ## 6. Payment intent rules
 

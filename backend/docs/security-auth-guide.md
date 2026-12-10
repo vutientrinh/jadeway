@@ -1,19 +1,21 @@
 # Security guide — JWT login, Google sign-in, admin/user permissions (backend)
 
-> **When to do this:** after Task 4 (payment executor) and the basic payment APIs are finished.
+> **When to do this:** stage 1 is done. Do **step A** (`schema-switch-guide.md`) first, then stage 2 (= ROADMAP step B), the Scalar guide (step C), then stages 3–7 (step D).
+> **Rewritten 2026-12-10** (BA TASK-056): UUID ids (G1), `Instant` + `TIMESTAMPTZ` (G32), every endpoint under `/api` (G2), `/error` permitted.
 > **Stack:** Spring Boot 4.1, Spring Security 7, Jackson 3 (`tools.jackson`), Flyway, PostgreSQL.
-> **Status of this code:** written against your code base but not compiled. Each stage ends with a
-> check, so a wrong import shows up early.
+> **Status of this code:** Stage 1 was applied to a copy of the repo on 2026-12-06 and run:
+> **26/26 tests green**. Stages 2-7 are written against your code base but not compiled yet; each
+> stage ends with a check, so a wrong import shows up early.
 
 ## 0. The big picture
 
 ```text
                   ┌──────────────────────── public ────────────────────────┐
- POST /auth/register {phone,password}      ─┐
- POST /auth/login    {login,password}       ├─►  { accessToken, refreshToken, user }
- POST /auth/social/google {idToken}        ─┘
- POST /auth/refresh  {refreshToken}        ───►  new pair (old refresh token is dead)
- POST /auth/logout   {refreshToken}        ───►  204
+ POST /api/auth/register {phone,password}      ─┐
+ POST /api/auth/login    {login,password}       ├─►  { accessToken, refreshToken, user }
+ POST /api/auth/social/google {idToken}        ─┘
+ POST /api/auth/refresh  {refreshToken}        ───►  new pair (old refresh token is dead)
+ POST /api/auth/logout   {refreshToken}        ───►  204
                   └─────────────────────────────────────────────────────────┘
 
  every other request:   Authorization: Bearer <accessToken>
@@ -43,8 +45,8 @@ signed in, and because it is in the database we can cancel it.
 
 | # | Decision | Why |
 |---|---|---|
-| 1 | Paths and JSON match what the web/mobile apps already call (`frontend/src/mocks/banking.ts`) | The apps then work against the real backend with no rewrite. The Vite proxy strips `/api`, so the backend path is `/auth/login`, not `/api/auth/login` |
-| 2 | Reuse the `users` table; add password, status, roles | One user concept. Orders already point at `users.id` |
+| 1 | Paths and JSON match what the web/mobile apps already call (`frontend/src/mocks/banking.ts`). **Every controller is served under `/api`** (decision G2): the backend path is `/api/auth/login`. The Vite proxy stops stripping `/api` in TASK-055 | The apps then work against the real backend with no rewrite. Actuator, `/v3/api-docs` and `/scalar` stay at the root (stage 2.4) |
+| 2 | Reuse the `users` table; add password, status, roles. Ids are UUID v7; the JWT `sub` is the UUID string | One user concept. Orders already point at `users.id` |
 | 3 | Roles: `SHOPPER`, `SELLER_OWNER`, `SELLER_STAFF`, `ADMIN`, `FINANCE`, `SUPPORT` | Same list as the frontend. "User" = `SHOPPER`. This guide uses `SHOPPER` and `ADMIN` |
 | 4 | Use Spring Security's built-in JWT support (resource server + Nimbus), no hand-written filter | Less code to get wrong |
 | 5 | Social login = **Google ID token**: the app gets a token from Google, sends it to us, we verify it and issue **our own** tokens | Same flow for web and mobile; the backend needs no redirect pages or sessions |
@@ -57,8 +59,8 @@ the web/mobile apps have no Google button. That is a scope addition for the Lead
 
 | Stage | You build | Check |
 |---|---|---|
-| 1 | Dependencies, migration, user fields | existing tests green |
-| 2 | Lock everything: security config, 401/403 as JSON | `curl /orders` → 401 |
+| 1 | User fields, user lookups (migration: step A) | `mvnw test` → green |
+| 2 | Security dependency, lock everything, 401/403 as JSON, `/api` prefix | `curl /api/orders` → 401 |
 | 3 | Token code: JWT issuer, refresh-token store | unit tests |
 | 4 | `/auth/*` endpoints and `/me` | login with curl |
 | 5 | Permissions: admin vs shopper, own data only | 403 / 404 with curl |
@@ -69,87 +71,19 @@ Paths are relative to `src/main/java/com/example/payment/` unless they start wit
 
 ---
 
-# Stage 1 — Dependencies, database, user fields
+# Stage 1 — Database, user fields, user lookups
 
-### 1.1 `pom.xml`
+No new dependency in this stage: the security starter goes in at the start of Stage 2, because the
+moment it is on the classpath the app needs the security configuration that Stage 2 writes. So
+Stage 1 ends with the whole test suite green.
 
-Add inside `<dependencies>`:
+### 1.1 Migration
 
-```xml
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-security-test</artifactId>
-            <scope>test</scope>
-        </dependency>
-```
+**Replaced by step A.** `V5__identity.sql` is now written in `schema-switch-guide.md` stage 1 (UUID keys, `TIMESTAMPTZ`, names that match `UserEntity`). Do not keep the old BIGINT version.
 
-- The first one brings Spring Security **and** the JWT library (Nimbus). "Resource server" is
-  Spring's name for "an API that accepts bearer tokens".
-- Spring Boot 4 renamed this starter. Guides for Boot 3 say `spring-boot-starter-oauth2-resource-server`.
+Why the refresh token is stored as a hash: if someone reads the table, they still cannot use any token.
 
-⚠️ The moment this dependency is on the classpath, **every endpoint needs a login**. That is the
-correct default. Stage 2 opens the public ones.
-
-### 1.2 Migration
-
-`src/main/resources/db/migration/V5__identity.sql` (use the next free number if V5 is taken):
-
-```sql
--- Users can now register with only a phone, or only a Google email.
-ALTER TABLE users
-    ALTER COLUMN first_name   DROP NOT NULL,
-    ALTER COLUMN last_name    DROP NOT NULL,
-    ALTER COLUMN email        DROP NOT NULL,
-    ALTER COLUMN phone_number DROP NOT NULL,
-    ADD COLUMN password_hash      VARCHAR(255),
-    ADD COLUMN status             VARCHAR(32) NOT NULL DEFAULT 'ACTIVE',
-    ADD COLUMN failed_login_count INT         NOT NULL DEFAULT 0,
-    ADD COLUMN locked_until       TIMESTAMP,
-    ADD CONSTRAINT uk_users_phone_number UNIQUE (phone_number);
-
-CREATE TABLE user_roles (
-    user_id BIGINT      NOT NULL,
-    role    VARCHAR(32) NOT NULL,
-    CONSTRAINT pk_user_roles      PRIMARY KEY (user_id, role),
-    CONSTRAINT fk_user_roles_user FOREIGN KEY (user_id) REFERENCES users (id)
-);
--- Existing customers become shoppers.
-INSERT INTO user_roles (user_id, role) SELECT id, 'SHOPPER' FROM users;
-
-CREATE TABLE refresh_tokens (
-    id          BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    user_id     BIGINT      NOT NULL,
-    token_hash  VARCHAR(64) NOT NULL,          -- SHA-256 hex of the token, never the token itself
-    family_id   UUID        NOT NULL,          -- all tokens that came from one login
-    expires_at  TIMESTAMP   NOT NULL,
-    revoked_at  TIMESTAMP,
-    created_at  TIMESTAMP   NOT NULL,
-    CONSTRAINT uk_refresh_tokens_hash UNIQUE (token_hash),
-    CONSTRAINT fk_refresh_tokens_user FOREIGN KEY (user_id) REFERENCES users (id)
-);
-CREATE INDEX idx_refresh_tokens_family ON refresh_tokens (family_id);
-
-CREATE TABLE social_identities (
-    id          BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    user_id     BIGINT       NOT NULL,
-    provider    VARCHAR(32)  NOT NULL,         -- 'GOOGLE'
-    subject     VARCHAR(255) NOT NULL,         -- Google's permanent user id ("sub")
-    created_at  TIMESTAMP    NOT NULL,
-    CONSTRAINT uk_social_identities_provider_subject UNIQUE (provider, subject),
-    CONSTRAINT fk_social_identities_user FOREIGN KEY (user_id) REFERENCES users (id)
-);
-```
-
-- If your local DB has two customers with the same phone, the unique constraint fails. Reset with
-  `docker compose down -v`.
-- PostgreSQL allows many rows with `NULL` in a unique column, so phone-less Google users are fine.
-- Why hash the refresh token: if someone reads the table, they still cannot use any token.
-
-### 1.3 Role and status enums
+### 1.2 Role and status enums
 
 `customer/domain/Role.java`
 
@@ -177,7 +111,7 @@ public enum UserStatus {
 }
 ```
 
-### 1.4 `customer/domain/UserEntity.java` (replace)
+### 1.3 `customer/domain/UserEntity.java` (replace)
 
 ```java
 package com.example.payment.customer.domain;
@@ -193,7 +127,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import java.time.Duration;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -225,7 +159,7 @@ public class UserEntity extends BaseEntity {
   @Column(nullable = false)
   private int failedLoginCount;
 
-  private LocalDateTime lockedUntil;
+  private Instant lockedUntil;
 
   @ElementCollection(fetch = FetchType.EAGER)
   @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"))
@@ -233,12 +167,12 @@ public class UserEntity extends BaseEntity {
   @Enumerated(EnumType.STRING)
   private Set<Role> roles = new HashSet<>();
 
-  public boolean isLocked(LocalDateTime now) {
+  public boolean isLocked(Instant now) {
     return lockedUntil != null && lockedUntil.isAfter(now);
   }
 
   /** Business rule: {@code maxAttempts} wrong passwords lock the login for {@code lockDuration}. */
-  public void recordFailedLogin(LocalDateTime now, int maxAttempts, Duration lockDuration) {
+  public void recordFailedLogin(Instant now, int maxAttempts, Duration lockDuration) {
     failedLoginCount++;
     if (failedLoginCount >= maxAttempts) {
       failedLoginCount = 0;
@@ -262,7 +196,7 @@ public class UserEntity extends BaseEntity {
 `passwordHash` must never appear in a response. Your API already maps entities to explicit
 records (`CustomerResponse`), so nothing leaks. Keep it that way; never return an entity.
 
-### 1.5 User lookups
+### 1.4 User lookups
 
 `customer/application/CustomerRepository.java` — add:
 
@@ -305,18 +239,93 @@ records (`CustomerResponse`), so nothing leaks. Keep it that way; never return a
   }
 ```
 
-### 1.6 Flyway test
+### 1.5 `customer/application/UserServiceImpl.java`
 
-`src/test/java/com/example/payment/PaymentApplicationTests.java`: add `"5"` to `containsExactly(...)`.
+Two changes in `createCustomer`, so `POST /customers` behaves like the migration:
+
+```java
+    if (customerRepository.existsByEmail(normalizedEmail)) {
+      throw new ConflictException("Customer email already exists");
+    }
+    if (customerRepository.existsByPhoneNumber(phoneNumber)) {
+      throw new ConflictException("Customer phone number already exists");
+    }
+
+    UserEntity customer = new UserEntity();
+    applyChanges(customer, firstName, lastName, normalizedEmail, phoneNumber);
+    customer.getRoles().add(Role.SHOPPER);
+    return CustomerView.from(customerRepository.save(customer));
+```
+
+Import `com.example.payment.customer.domain.Role`.
+
+- **Phone check:** the phone is unique now. Without the check a duplicate still fails at the database
+  (`uk_users_phone_number` → generic 409 "Request conflicts with existing data"); with it the client
+  gets a clear message, the same as for email.
+- **`SHOPPER` role:** V5 made every existing user a shopper. A customer created after V5 would have
+  **no role at all** and later get 403 on every shopper endpoint.
+
+### 1.6 Tests
+
+**a. Flyway test** — `src/test/java/com/example/payment/PaymentApplicationTests.java`:
+
+```java
+        .containsExactly("1", "2", "3", "4", "5");
+```
+
+**b. The test users must not share a phone.** Both integration tests create their customer with the
+same phone `'0900000000'`. `PaymentExecutorKafkaIntegrationTest` has two test methods in one
+database, so after V5 the second insert fails with
+`duplicate key value violates unique constraint "uk_users_phone_number"`. A test user needs no
+phone (the column is optional now), so drop it from the insert in **both**
+`PaymentExecutorKafkaIntegrationTest.createPayment` and `PaymentFailureHandlingIntegrationTest.createPayment`:
+
+```java
+            insert into users (first_name, last_name, email, created_at, updated_at)
+            values ('Test', 'User', ?, now(), now()) returning id
+```
+
+(The email is already unique per call: `UUID + "@example.com"`.)
 
 ### ✅ Stage 1 check
 
-Stage 1 alone does not start cleanly yet, because the security starter wants a `JwtDecoder` bean
-that Stage 2 creates. Do Stage 2, then run the check there.
+```powershell
+.\mvnw.cmd spotless:apply
+.\mvnw.cmd test        # Docker must be running: 26 green
+```
+
+What it proves: Flyway applies V5 on a fresh database, Hibernate's `ddl-auto=validate` accepts the
+new `UserEntity` (roles table, status, lockout fields), and the payment flow still works.
+
+Commit suggestion: `feat(backend): add identity tables and user roles (V5)`.
 
 ---
 
 # Stage 2 — Lock everything, open what is public
+
+### 2.0 `pom.xml`
+
+Add inside `<dependencies>`:
+
+```xml
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+```
+
+- The first one brings Spring Security **and** the JWT library (Nimbus). "Resource server" is
+  Spring's name for "an API that accepts bearer tokens".
+- Spring Boot 4 renamed this starter. Guides for Boot 3 say `spring-boot-starter-oauth2-resource-server`
+  (still published in 4.1 but marked deprecated).
+
+⚠️ The moment this dependency is on the classpath, **every endpoint needs a login** and the app wants
+a `JwtDecoder` bean. Do the rest of Stage 2 before you run the app or the tests again.
 
 ### 2.1 Settings
 
@@ -513,18 +522,25 @@ public class SecurityConfiguration {
             auth ->
                 auth
                     // --- public ---
-                    .requestMatchers("/auth/**")
+                    .requestMatchers("/api/auth/**")
+                    .permitAll()
+                    // Spring forwards errors to /error. Without this line an anonymous caller
+                    // gets 401 instead of the real 404 or 500.
+                    .requestMatchers("/error")
                     .permitAll()
                     .requestMatchers("/actuator/health/**")
                     .permitAll()
-                    .requestMatchers(HttpMethod.GET, "/product/**", "/products/**")
+                    // API docs (api-docs-scalar-guide.md); off in prod by API_DOCS_ENABLED=false
+                    .requestMatchers("/v3/api-docs/**", "/scalar/**")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/product/**", "/api/products/**")
                     .permitAll()
                     // --- admin only ---
-                    .requestMatchers("/admin/**", "/customers/**")
+                    .requestMatchers("/api/admin/**", "/api/customers/**")
                     .hasRole("ADMIN")
-                    .requestMatchers("/product/**", "/products/**") // any non-GET
+                    .requestMatchers("/api/product/**", "/api/products/**") // any non-GET
                     .hasRole("ADMIN")
-                    .requestMatchers(HttpMethod.PATCH, "/payments/*/status")
+                    .requestMatchers(HttpMethod.PATCH, "/api/payments/*/status")
                     .hasRole("ADMIN")
                     // --- everything else: any signed-in user ---
                     .anyRequest()
@@ -582,14 +598,47 @@ public class SecurityConfiguration {
 
 How to read the rules:
 
-- **Order matters. The first match wins.** `GET /product/**` is public; the next `/product/**` line
+- **Order matters. The first match wins.** `GET /api/product/**` is public; the next `/api/product/**` line
   catches what is left (POST, PUT, DELETE) and needs ADMIN.
+- Security matches the **full** request path, so the rules include `/api`. Actuator and the docs pages have no prefix (stage 2.4).
 - **`anyRequest().authenticated()` is last.** A new endpoint you forget to list is locked, not open.
-- `/product` is today's path and `/products` the one after TASK-002. Listing both means this file
+- `/api/product` is today's path and `/api/products` the one after B0b. Listing both means this file
   does not break when the path changes.
-- If TASK-002 added Swagger, also permit `"/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"`.
-- No CORS setup: the web app calls through the Vite proxy (same origin) and mobile apps do not use CORS.
+- API docs: the `/v3/api-docs/**` and `/scalar/**` lines above come from `api-docs-scalar-guide.md`.
+- No CORS setup: the web app calls through the Vite proxy locally and through Caddy on the VPS (same origin), and mobile apps do not use CORS.
 - The Kafka consumer is not affected. Security filters only run on HTTP requests.
+
+### 2.4 Serve every controller under `/api` (decision G2)
+
+`shared/api/ApiPathConfiguration.java`
+
+```java
+package com.example.payment.shared.api;
+
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.method.HandlerTypePredicate;
+import org.springframework.web.servlet.config.annotation.PathMatchConfigurer;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+/** Our controllers answer under /api; actuator, /v3/api-docs and /scalar stay at the root. */
+@Configuration
+public class ApiPathConfiguration implements WebMvcConfigurer {
+  @Override
+  public void configurePathMatch(PathMatchConfigurer configurer) {
+    configurer.addPathPrefix("/api", HandlerTypePredicate.forBasePackage("com.example.payment"));
+  }
+}
+```
+
+Controllers keep their short paths (`@RequestMapping("/orders")`); the prefix is added once here.
+
+Why this way and not the other two you will find online:
+
+| Option | What goes wrong |
+|---|---|
+| `server.servlet.context-path=/api` or `spring.mvc.servlet.path=/api` | Moves **everything**, actuator included: the compose healthcheck `curl …/actuator/health` fails |
+| `addPathPrefix("/api", HandlerTypePredicate.forAnnotation(RestController.class))` | springdoc's own `OpenApiWebMvcResource` is a `@RestController` too, so the spec moves to `/api/v3/api-docs` and Scalar cannot find it |
+| `forBasePackage("com.example.payment")` (this guide) | Only our classes move |
 
 ### ✅ Stage 2 check
 
@@ -597,17 +646,20 @@ How to read the rules:
 .\mvnw.cmd spotless:apply
 .\mvnw.cmd test
 docker compose up -d --build
-curl.exe -i http://localhost:8081/orders             # 401 + JSON "Sign in required."
-curl.exe -i http://localhost:8081/product            # 200 (public)
-curl.exe -i http://localhost:8081/actuator/health    # 200
+curl.exe -i http://localhost:8081/api/orders         # 401 + JSON "Sign in required."
+curl.exe -i http://localhost:8081/api/product        # 200 (public)
+curl.exe -i http://localhost:8081/api/product/x/y     # 404 (no such route), not 401: /error is permitted
+curl.exe -i http://localhost:8081/actuator/health    # 200, still at the root
 ```
 
 | Problem | Cause |
 |---|---|
 | `No qualifying bean of type JwtDecoder` | `SecurityConfiguration` is not under `com.example.payment` or lacks `@Configuration` |
 | `secret must be at least 32 characters` | the property line in 2.1 is missing or `JWT_SECRET` is too short |
-| Everything returns 401, even `/product` | rule order changed, or the path has no leading `/` |
-| Schema-validation error on `users` | V5 not applied — check the file name (two underscores) |
+| Everything returns 401, even `/api/product` | rule order changed, a matcher lacks `/api`, or the path has no leading `/` |
+| `/api/orders` is 404 | `ApiPathConfiguration` is missing or not under `com.example.payment` |
+| `/actuator/health` is 404 | you used `servlet.path`/`context-path` instead of stage 2.4 |
+| Schema-validation error on `users` | step A not done, or V5 file name wrong (two underscores) |
 
 ---
 
@@ -729,15 +781,14 @@ package com.example.payment.identity.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.UuidGenerator;
 
 @Entity
 @Table(name = "refresh_tokens")
@@ -745,11 +796,11 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class RefreshTokenEntity {
   @Id
-  @GeneratedValue(strategy = GenerationType.IDENTITY)
-  private Long id;
+  @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
+  private UUID id;
 
   @Column(nullable = false)
-  private Long userId;
+  private UUID userId;
 
   @Column(nullable = false, length = 64, unique = true)
   private String tokenHash;
@@ -758,15 +809,15 @@ public class RefreshTokenEntity {
   private UUID familyId;
 
   @Column(nullable = false)
-  private LocalDateTime expiresAt;
+  private Instant expiresAt;
 
-  private LocalDateTime revokedAt;
+  private Instant revokedAt;
 
   @Column(nullable = false, updatable = false)
-  private LocalDateTime createdAt;
+  private Instant createdAt;
 
   public static RefreshTokenEntity issue(
-      Long userId, String tokenHash, UUID familyId, LocalDateTime now, LocalDateTime expiresAt) {
+      UUID userId, String tokenHash, UUID familyId, Instant now, Instant expiresAt) {
     RefreshTokenEntity token = new RefreshTokenEntity();
     token.userId = userId;
     token.tokenHash = tokenHash;
@@ -780,11 +831,11 @@ public class RefreshTokenEntity {
     return revokedAt != null;
   }
 
-  public boolean isExpired(LocalDateTime now) {
+  public boolean isExpired(Instant now) {
     return !expiresAt.isAfter(now);
   }
 
-  public void revoke(LocalDateTime now) {
+  public void revoke(Instant now) {
     revokedAt = now;
   }
 }
@@ -796,7 +847,7 @@ Port — `identity/application/RefreshTokenRepository.java`
 package com.example.payment.identity.application;
 
 import com.example.payment.identity.domain.RefreshTokenEntity;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -806,7 +857,7 @@ public interface RefreshTokenRepository {
   Optional<RefreshTokenEntity> findByTokenHash(String tokenHash);
 
   /** Revokes every still-valid token created from the same login. */
-  void revokeFamily(UUID familyId, LocalDateTime now);
+  void revokeFamily(UUID familyId, Instant now);
 }
 ```
 
@@ -816,7 +867,7 @@ public interface RefreshTokenRepository {
 package com.example.payment.identity.infrastructure.repository;
 
 import com.example.payment.identity.domain.RefreshTokenEntity;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -824,14 +875,14 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface JpaDataRefreshTokenRepository extends JpaRepository<RefreshTokenEntity, Long> {
+public interface JpaDataRefreshTokenRepository extends JpaRepository<RefreshTokenEntity, UUID> {
   Optional<RefreshTokenEntity> findByTokenHash(String tokenHash);
 
   @Modifying
   @Query(
       "update RefreshTokenEntity t set t.revokedAt = :now "
           + "where t.familyId = :familyId and t.revokedAt is null")
-  int revokeFamily(@Param("familyId") UUID familyId, @Param("now") LocalDateTime now);
+  int revokeFamily(@Param("familyId") UUID familyId, @Param("now") Instant now);
 }
 ```
 
@@ -842,7 +893,7 @@ package com.example.payment.identity.infrastructure.repository;
 
 import com.example.payment.identity.application.RefreshTokenRepository;
 import com.example.payment.identity.domain.RefreshTokenEntity;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -864,7 +915,7 @@ public class JpaRefreshTokenRepository implements RefreshTokenRepository {
   }
 
   @Override
-  public void revokeFamily(UUID familyId, LocalDateTime now) {
+  public void revokeFamily(UUID familyId, Instant now) {
     jpaDataRefreshTokenRepository.revokeFamily(familyId, now);
   }
 }
@@ -882,7 +933,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.UUID;
@@ -899,16 +950,16 @@ public class RefreshTokenService {
   private final RefreshTokenRepository refreshTokenRepository;
   private final IdentityProperties properties;
 
-  public record Rotation(Long userId, String refreshToken) {}
+  public record Rotation(UUID userId, String refreshToken) {}
 
   /** New login → new family. Returns the raw token; only its hash is stored. */
-  public String issue(Long userId) {
-    return issue(userId, UUID.randomUUID(), LocalDateTime.now());
+  public String issue(UUID userId) {
+    return issue(userId, UUID.randomUUID(), Instant.now());
   }
 
   /** Swaps a valid token for a new one. Each token works exactly once. */
   public Rotation rotate(String rawToken) {
-    LocalDateTime now = LocalDateTime.now();
+    Instant now = Instant.now();
     RefreshTokenEntity current =
         refreshTokenRepository.findByTokenHash(sha256(rawToken)).orElseThrow(this::expired);
 
@@ -930,10 +981,10 @@ public class RefreshTokenService {
     refreshTokenRepository
         .findByTokenHash(sha256(rawToken))
         .ifPresent(
-            token -> refreshTokenRepository.revokeFamily(token.getFamilyId(), LocalDateTime.now()));
+            token -> refreshTokenRepository.revokeFamily(token.getFamilyId(), Instant.now()));
   }
 
-  private String issue(Long userId, UUID familyId, LocalDateTime now) {
+  private String issue(UUID userId, UUID familyId, Instant now) {
     byte[] bytes = new byte[32];
     RANDOM.nextBytes(bytes);
     String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -994,9 +1045,10 @@ import com.example.payment.customer.domain.Role;
 import com.example.payment.customer.domain.UserEntity;
 import com.example.payment.customer.domain.UserStatus;
 import java.util.Set;
+import java.util.UUID;
 
 public record UserProfile(
-    Long id, String phone, String email, String fullName, Set<Role> roles, UserStatus status) {
+    UUID id, String phone, String email, String fullName, Set<Role> roles, UserStatus status) {
   public static UserProfile from(UserEntity user) {
     return new UserProfile(
         user.getId(),
@@ -1026,6 +1078,7 @@ package com.example.payment.identity.application;
 
 import com.example.payment.identity.application.dto.AuthResult;
 import com.example.payment.identity.application.dto.UserProfile;
+import java.util.UUID;
 
 public interface AuthService {
   AuthResult register(String phone, String password);
@@ -1036,7 +1089,7 @@ public interface AuthService {
 
   void logout(String refreshToken);
 
-  UserProfile me(Long userId);
+  UserProfile me(UUID userId);
 }
 ```
 
@@ -1055,9 +1108,10 @@ import com.example.payment.shared.application.ConflictException;
 import com.example.payment.shared.application.InvalidCredentialsException;
 import com.example.payment.shared.application.LoginLockedException;
 import com.example.payment.shared.security.IdentityProperties;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -1091,7 +1145,7 @@ public class AuthServiceImpl implements AuthService {
   public AuthResult login(String login, String password) {
     UserEntity user = findByLogin(login).orElseThrow(() -> new InvalidCredentialsException(BAD_LOGIN));
 
-    LocalDateTime now = LocalDateTime.now();
+    Instant now = Instant.now();
     if (user.isLocked(now)) {
       throw new LoginLockedException("Account locked. Try again in 15 minutes.");
     }
@@ -1131,7 +1185,7 @@ public class AuthServiceImpl implements AuthService {
 
   @Override
   @Transactional(readOnly = true)
-  public UserProfile me(Long userId) {
+  public UserProfile me(UUID userId) {
     return userRepository
         .findById(userId)
         .map(UserProfile::from)
@@ -1259,15 +1313,16 @@ public record TokensResponse(String accessToken, String refreshToken, UserRespon
 package com.example.payment.shared.security;
 
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 /** The signed-in user, read from the verified access token. */
-public record CurrentUser(Long id, Set<String> roles) {
+public record CurrentUser(UUID id, Set<String> roles) {
   private static final Set<String> STAFF_ROLES = Set.of("ADMIN", "FINANCE", "SUPPORT");
 
   public static CurrentUser from(Jwt jwt) {
     return new CurrentUser(
-        Long.valueOf(jwt.getSubject()), Set.copyOf(jwt.getClaimAsStringList("roles")));
+        UUID.fromString(jwt.getSubject()), Set.copyOf(jwt.getClaimAsStringList("roles")));
   }
 
   public boolean isStaff() {
@@ -1363,7 +1418,7 @@ token, **never from a path or body parameter**. That is what stops user A from a
 ### ✅ Stage 4 check (Git Bash)
 
 ```bash
-API=http://localhost:8081
+API=http://localhost:8081/api   # every controller is under /api (stage 2.4)
 curl -s -X POST $API/auth/register -H 'Content-Type: application/json' \
   -d '{"phone":"0900000001","password":"secret-123"}'
 # → 201 { "accessToken": "eyJ...", "refreshToken": "...", "user": { "roles": ["SHOPPER"], ... } }
@@ -1452,20 +1507,20 @@ public class BootstrapAdminRunner implements ApplicationRunner {
 ### 5.2 Role check on a method: `@PreAuthorize`
 
 URL rules live in one file and are easy to audit. `@PreAuthorize` sits next to the code it protects.
-Use URL rules for whole areas (`/admin/**`) and `@PreAuthorize` for single methods. Example — an
+Use URL rules for whole areas (`/api/admin/**`) and `@PreAuthorize` for single methods. Example — an
 admin changes a user's roles.
 
 Add to `AuthService`:
 
 ```java
-  UserProfile setRoles(Long userId, java.util.Set<com.example.payment.customer.domain.Role> roles);
+  UserProfile setRoles(UUID userId, java.util.Set<com.example.payment.customer.domain.Role> roles);
 ```
 
 Add to `AuthServiceImpl` (plus imports for `Set`, `ResourceNotFoundException`):
 
 ```java
   @Override
-  public UserProfile setRoles(Long userId, Set<Role> roles) {
+  public UserProfile setRoles(UUID userId, Set<Role> roles) {
     UserEntity user =
         userRepository
             .findById(userId)
@@ -1505,6 +1560,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/admin/users")
@@ -1513,9 +1569,9 @@ public class AdminUserController {
   private final AuthService authService;
 
   @PutMapping("/{id}/roles")
-  @PreAuthorize("hasRole('ADMIN')") // second lock; "/admin/**" in the URL rules is the first
+  @PreAuthorize("hasRole('ADMIN')") // second lock; "/api/admin/**" in the URL rules is the first
   public ResponseEntity<UserResponse> setRoles(
-      @PathVariable Long id, @Valid @RequestBody SetRolesRequest request) {
+      @PathVariable UUID id, @Valid @RequestBody SetRolesRequest request) {
     return ResponseEntity.ok(UserResponse.from(authService.setRoles(id, request.roles())));
   }
 }
@@ -1534,7 +1590,7 @@ This is not a new file. It is a rule to apply to **every** endpoint that returns
 ```java
   @GetMapping("/{id}")
   public ResponseEntity<OrderResponse> getOrder(
-      @PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+      @PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
     return ResponseEntity.ok(toResponse(orderService.getOrderById(id, CurrentUser.from(jwt))));
   }
 ```
@@ -1542,7 +1598,7 @@ This is not a new file. It is a rule to apply to **every** endpoint that returns
 **Service** — check after loading:
 
 ```java
-  public OrderView getOrderById(Long id, CurrentUser caller) {
+  public OrderView getOrderById(UUID id, CurrentUser caller) {
     OrderEntity order = getOrder(id);
     if (!caller.isStaff() && !order.getUser().getId().equals(caller.id())) {
       // 404, not 403: a 403 would confirm that order 123 exists.
@@ -1574,7 +1630,8 @@ curl -s -X POST $API/auth/login -H 'Content-Type: application/json' \
   -d '{"login":"0999999999","password":"admin-local-123"}'
 ADMIN=<paste accessToken>
 curl -s -i $API/customers -H "Authorization: Bearer $ADMIN"             # 200
-curl -s -X PUT $API/admin/users/1/roles -H "Authorization: Bearer $ADMIN" \
+USER_ID=<paste user.id from the register answer>   # a UUID
+curl -s -X PUT $API/admin/users/$USER_ID/roles -H "Authorization: Bearer $ADMIN" \
   -H 'Content-Type: application/json' -d '{"roles":["SHOPPER","SUPPORT"]}'   # 200
 # ownership: shopper A asks for shopper B's order → 404
 ```
@@ -1591,7 +1648,7 @@ curl -s -X PUT $API/admin/users/1/roles -H "Authorization: Bearer $ADMIN" \
       ├─────────────────────────►│                             │
       │◄──── ID token (a JWT signed by Google) ─────────────────┤
       │                                                        │
-      ├── POST /auth/social/google { idToken } ───────────────►│
+      ├── POST /api/auth/social/google { idToken } ───────────────►│
       │                              verify: Google's signature │
       │                                      issuer = Google    │
       │                                      audience = OUR app │
@@ -1709,14 +1766,14 @@ package com.example.payment.identity.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.UuidGenerator;
 
 @Entity
 @Table(name = "social_identities")
@@ -1726,11 +1783,11 @@ public class SocialIdentityEntity {
   public static final String GOOGLE = "GOOGLE";
 
   @Id
-  @GeneratedValue(strategy = GenerationType.IDENTITY)
-  private Long id;
+  @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
+  private UUID id;
 
   @Column(nullable = false)
-  private Long userId;
+  private UUID userId;
 
   @Column(nullable = false, length = 32)
   private String provider;
@@ -1739,14 +1796,14 @@ public class SocialIdentityEntity {
   private String subject;
 
   @Column(nullable = false, updatable = false)
-  private LocalDateTime createdAt;
+  private Instant createdAt;
 
-  public static SocialIdentityEntity google(Long userId, String subject) {
+  public static SocialIdentityEntity google(UUID userId, String subject) {
     SocialIdentityEntity identity = new SocialIdentityEntity();
     identity.userId = userId;
     identity.provider = GOOGLE;
     identity.subject = subject;
-    identity.createdAt = LocalDateTime.now();
+    identity.createdAt = Instant.now();
     return identity;
   }
 }
@@ -1774,10 +1831,11 @@ package com.example.payment.identity.infrastructure.repository;
 
 import com.example.payment.identity.domain.SocialIdentityEntity;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface JpaDataSocialIdentityRepository
-    extends JpaRepository<SocialIdentityEntity, Long> {
+    extends JpaRepository<SocialIdentityEntity, UUID> {
   Optional<SocialIdentityEntity> findByProviderAndSubject(String provider, String subject);
 }
 ```
@@ -1935,11 +1993,11 @@ package com.example.payment.customer.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 class UserEntityTest {
-  private static final LocalDateTime NOW = LocalDateTime.of(2026, 1, 1, 12, 0);
+  private static final Instant NOW = Instant.parse("2026-01-01T12:00:00Z");
   private static final Duration LOCK = Duration.ofMinutes(15);
 
   @Test
@@ -1954,8 +2012,8 @@ class UserEntityTest {
     user.recordFailedLogin(NOW, 5, LOCK);
 
     assertThat(user.isLocked(NOW)).isTrue();
-    assertThat(user.isLocked(NOW.plusMinutes(14))).isTrue();
-    assertThat(user.isLocked(NOW.plusMinutes(15))).isFalse();
+    assertThat(user.isLocked(NOW.plus(Duration.ofMinutes(14)))).isTrue();
+    assertThat(user.isLocked(NOW.plus(Duration.ofMinutes(15)))).isFalse();
   }
 
   @Test
@@ -1988,7 +2046,8 @@ import static org.mockito.Mockito.when;
 import com.example.payment.identity.domain.RefreshTokenEntity;
 import com.example.payment.shared.application.InvalidCredentialsException;
 import com.example.payment.shared.security.IdentityProperties;
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -2002,6 +2061,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class RefreshTokenServiceTest {
   @Mock private RefreshTokenRepository repository;
   private RefreshTokenService service;
+  private static final UUID USER_ID = UUID.fromString("0190b6c8-0000-7000-8000-000000000007");
   private final UUID family = UUID.randomUUID();
 
   @BeforeEach
@@ -2011,7 +2071,7 @@ class RefreshTokenServiceTest {
 
   @Test
   void issueStoresOnlyTheHash() {
-    String raw = service.issue(7L);
+    String raw = service.issue(USER_ID);
 
     ArgumentCaptor<RefreshTokenEntity> saved = ArgumentCaptor.forClass(RefreshTokenEntity.class);
     verify(repository).save(saved.capture());
@@ -2022,14 +2082,14 @@ class RefreshTokenServiceTest {
 
   @Test
   void rotateRevokesOldTokenAndKeepsTheFamily() {
-    RefreshTokenEntity current = token("old", LocalDateTime.now().plusDays(1));
+    RefreshTokenEntity current = token("old", Instant.now().plus(Duration.ofDays(1)));
     when(repository.findByTokenHash(RefreshTokenService.sha256("old")))
         .thenReturn(Optional.of(current));
 
     RefreshTokenService.Rotation rotation = service.rotate("old");
 
     assertThat(current.isRevoked()).isTrue();
-    assertThat(rotation.userId()).isEqualTo(7L);
+    assertThat(rotation.userId()).isEqualTo(USER_ID);
     assertThat(rotation.refreshToken()).isNotEqualTo("old");
     ArgumentCaptor<RefreshTokenEntity> saved = ArgumentCaptor.forClass(RefreshTokenEntity.class);
     verify(repository).save(saved.capture());
@@ -2038,8 +2098,8 @@ class RefreshTokenServiceTest {
 
   @Test
   void reusingARevokedTokenRevokesTheWholeFamily() {
-    RefreshTokenEntity stolen = token("old", LocalDateTime.now().plusDays(1));
-    stolen.revoke(LocalDateTime.now());
+    RefreshTokenEntity stolen = token("old", Instant.now().plus(Duration.ofDays(1)));
+    stolen.revoke(Instant.now());
     when(repository.findByTokenHash(RefreshTokenService.sha256("old")))
         .thenReturn(Optional.of(stolen));
 
@@ -2052,14 +2112,14 @@ class RefreshTokenServiceTest {
   @Test
   void expiredTokenIsRejected() {
     when(repository.findByTokenHash(RefreshTokenService.sha256("old")))
-        .thenReturn(Optional.of(token("old", LocalDateTime.now().minusSeconds(1))));
+        .thenReturn(Optional.of(token("old", Instant.now().minusSeconds(1))));
 
     assertThatThrownBy(() -> service.rotate("old")).isInstanceOf(InvalidCredentialsException.class);
   }
 
-  private RefreshTokenEntity token(String raw, LocalDateTime expiresAt) {
+  private RefreshTokenEntity token(String raw, Instant expiresAt) {
     return RefreshTokenEntity.issue(
-        7L, RefreshTokenService.sha256(raw), family, LocalDateTime.now().minusHours(1), expiresAt);
+        USER_ID, RefreshTokenService.sha256(raw), family, Instant.now().minus(Duration.ofHours(1)), expiresAt);
   }
 }
 ```
@@ -2094,7 +2154,7 @@ class SecurityRulesTest {
   @Test
   void noTokenIs401WithProblemJson() throws Exception {
     mockMvc
-        .perform(get("/orders"))
+        .perform(get("/api/orders"))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.detail").value("Sign in required."));
   }
@@ -2102,20 +2162,20 @@ class SecurityRulesTest {
   @Test
   void shopperCannotListCustomers() throws Exception {
     mockMvc
-        .perform(get("/customers").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_SHOPPER"))))
+        .perform(get("/api/customers").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_SHOPPER"))))
         .andExpect(status().isForbidden());
   }
 
   @Test
   void adminCanListCustomers() throws Exception {
     mockMvc
-        .perform(get("/customers").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+        .perform(get("/api/customers").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
         .andExpect(status().isOk());
   }
 
   @Test
   void productListIsPublic() throws Exception {
-    mockMvc.perform(get("/product")).andExpect(status().isOk());
+    mockMvc.perform(get("/api/product")).andExpect(status().isOk());
   }
 }
 ```
@@ -2123,7 +2183,8 @@ class SecurityRulesTest {
 - `jwt()` pretends a verified token arrived, so these tests check the **rules**, not the signature.
 - In Spring Boot 4, `@AutoConfigureMockMvc` moved to `org.springframework.boot.webmvc.test.autoconfigure`.
   If the import is red, let the IDE find the class.
-- After TASK-002, change `/product` to `/products` in the last test.
+- After B0b renames `/product` to `/products`, change the last test.
+- These tests also prove the `/api` prefix: `/orders` without it would be a 404, not a 401.
 
 ### Run
 
