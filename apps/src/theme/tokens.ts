@@ -19,6 +19,12 @@ export const lightTokens = {
   primaryForeground: '#f9fdfc',
   /** Brand gradient stops (135°): hero, auth, onboarding and splash only (DESIGN.md §8). Text on it = `primaryForeground`. */
   brandGradient: ['#006967', '#007d90'] as readonly [string, string],
+  /** Brand bar fill and the text/icons on it and on the brand gradient. Light = solid teal; dark = a raised dark surface (a bright teal block glares on dark screens). */
+  brandBar: '#006967',
+  onBrand: '#f9fdfc',
+  /** Fill of a deal banner and its text. Dark uses the muted deal tint instead of a bright pink block. */
+  dealSurface: '#c32e53',
+  onDeal: '#f9fdfc',
   ring: '#008384',
   deal: '#c32e53',
   dealMuted: '#ffe7e9',
@@ -69,7 +75,12 @@ export const darkTokens: ThemeTokens = {
   input: '#5f6f72',
   primary: '#5dc9c0',
   primaryForeground: '#031a1b',
-  brandGradient: ['#5dc9c0', '#90e0ec'],
+  // Deep teal (low chroma, designed for dark): light text sits on it at > 9:1; the bright web stops would glare.
+  brandGradient: ['#0f3d3f', '#0f4a56'],
+  brandBar: '#1a2528',
+  onBrand: '#e9f0f0',
+  dealSurface: '#472026',
+  onDeal: '#f6e7e9',
   ring: '#5dc9c0',
   deal: '#ef8191',
   dealMuted: '#472026',
@@ -130,7 +141,20 @@ export const type: Record<TypeToken, TextStyle> = {
 };
 
 /** Motion durations in ms (DESIGN.md §5). */
-export const motion = { enter: 180, exit: 120, sheet: 300, celebrate: 400, /** sliding indicator (segmented control) */ indicator: 200 } as const;
+/**
+ * Motion tokens (DESIGN.md §5). `fast` press/toggles, `base` menus/toasts/tab content, `slow` sheets/dialogs/pages,
+ * `hero` success moments only (600–900 ms). Nothing else may exceed `slow`. Loops (skeleton shimmer) are the one exception.
+ * `enter`/`exit`/`sheet`/`celebrate`/`indicator` are older names kept for existing callers.
+ */
+export const motion = {
+  fast: 120, base: 200, slow: 320, hero: 700,
+  /** Delay between list items entering (ms) and the number of items that stagger; the rest appear together. */
+  stagger: 30, staggerMax: 8,
+  enter: 200, exit: 120, sheet: 320, celebrate: 700, indicator: 200,
+} as const;
+
+/** Spring for sheets and the badge bump: quick, no visible overshoot beyond a hair. */
+export const spring = { damping: 22, stiffness: 260, mass: 1 } as const;
 
 /**
  * Elevation: 0 = border only (default), 1 = popover/menu, 2 = sheet/dialog. Dark mode has no shadows.

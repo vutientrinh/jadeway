@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import BigJs from 'big.js';
-import { ActivityIndicator, Animated, Easing, Image, Modal, PanResponder, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ActivityIndicator, Animated, Image, Modal, PanResponder, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import QRCode from 'react-native-qrcode-svg';
 import { useCampaigns } from '@/lib/campaigns';
+import { standardEasing } from '@/ui/motion';
 import { AppHeader, AppText, BottomBar, BrandBar, BottomSheet, Button, CampaignStrip, Card, CatalogImage, Checkbox, EmptyState, ErrorState, FieldFrame, Icon, IconButton, Illustration, ListItem, Money, OtpInput, PressableScale, QuantityStepper, Radio, SegmentedControl, Screen, SectionHeader, Skeleton, StatusBadge, TextField, Toast, useTokens, type IconName } from '@/ui';
-import { fontFamily, lightTokens, radius, touchTarget, type, withAlpha } from '@/theme/tokens';
+import { fontFamily, lightTokens, motion, radius, touchTarget, type, withAlpha } from '@/theme/tokens';
 import { useReducedMotion } from '@/lib/motion';
 import { useAuth } from '@/lib/session';
 import { createIdempotencyKey } from '@/lib/idempotency';
 import type { CartItem, CheckoutQuote, Variant } from '@web/features/commerce/types';
 import { useAddCartItem, useAddresses, useCancelPayment, useCart, useCategories, useCheckout, useConfirmPayment, useCreateAddress, useDeleteCartItem, useHome, useOrderList, usePaymentIntent, useProduct, useProducts, useQuote, useRetryPayment, useSeller, useSimulatePayment, useUpdateCartItem, useWallet, type SearchParams } from './api';
 import { formatBadgeCount } from '@/lib/badge';
+import { ProductVideoSlide, type ProductVideoInfo } from './ProductVideo';
 import { CategoryChip, OptionRow, PriceBlock, ProductGrid, ProductPurchaseBar, ProductRail, ProductRow, ProductSkeletons, VariantChips } from './components';
 import { cartSelectionUpdates, checkoutRequestKey, isPaymentTerminal, selectedCartItemIds, type CartSelectionTarget } from './logic';
 
@@ -254,7 +256,7 @@ export function CategoriesScreen() {
       <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
         <SectionHeader title={selected?.name ?? 'Browse'} actionLabel="See all" onAction={() => router.push({ pathname: '/search', params: { category: selected?.slug } })} />
         {subcategories.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 }}>{subcategories.map((item) => <CategoryChip key={item.id} label={item.name} onPress={() => router.push({ pathname: '/search', params: { category: item.slug } })} />)}</View> : null}
-        {products.isLoading ? [0, 1, 2].map((index) => <View key={index} style={{ flexDirection: 'row', gap: 12, paddingVertical: 12 }}><Skeleton width={64} height={64} style={{ borderRadius: radius.lg }} /><View style={{ flex: 1, gap: 6 }}><Skeleton height={14} /><Skeleton width="50%" height={16} /></View></View>) : products.isError ? <ErrorState message={getErrorMessage(products.error)} retry={() => void products.refetch()} /> : list.length ? <View>{list.map((product, index) => <ProductRow key={product.id} product={product} divider={index < list.length - 1} />)}</View> : <EmptyState title="Nothing here yet" description="Choose a subcategory or explore all products." action={<Button title="Explore products" variant="secondary" onPress={() => router.push('/search')} />} />}
+        {products.isLoading ? [0, 1, 2].map((index) => <View key={index} style={{ flexDirection: 'row', gap: 12, paddingVertical: 12 }}><Skeleton width={64} height={64} style={{ borderRadius: radius.lg }} /><View style={{ flex: 1, gap: 6 }}><Skeleton height={14} /><Skeleton width="50%" height={16} /></View></View>) : products.isError ? <ErrorState message={getErrorMessage(products.error)} retry={() => void products.refetch()} /> : list.length ? <View>{list.map((product, index) => <ProductRow key={product.id} product={product} index={index} divider={index < list.length - 1} />)}</View> : <EmptyState title="Nothing here yet" description="Choose a subcategory or explore all products." action={<Button title="Explore products" variant="secondary" onPress={() => router.push('/search')} />} />}
       </View>
     </View>}</View>
   </Screen>;
@@ -274,6 +276,7 @@ export function ProductScreen() {
   const add = useAddCartItem();
   const [selectedVariant, setSelectedVariant] = useState<string>('');
   const [imageIndex, setImageIndex] = useState(0);
+  const [videoPlaying, setVideoPlaying] = useState(false);
   const [zoomVisible, setZoomVisible] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const [toast, setToast] = useState(false);
@@ -284,6 +287,10 @@ export function ProductScreen() {
   const cart = useCart(auth.authenticated);
   const cartCount = cart.data?.groups.reduce((sum, group) => sum + group.items.length, 0) ?? 0;
   const images = item?.images?.length ? item.images : item?.imageUrl ? [item.imageUrl] : [];
+  // The video, when there is one, is the first gallery slide; image indexes shift by one (uploads contract §5).
+  const video = (item as (typeof item & { video?: ProductVideoInfo }) | undefined)?.video;
+  const videoOffset = video ? 1 : 0;
+  const slideCount = images.length + videoOffset;
   const soldOut = !variants.some((option) => option.stock > 0);
   const galleryWidth = Math.min(windowWidth, 480);
   const zoomSize = Math.min(windowWidth - 32, 480);
@@ -311,13 +318,14 @@ export function ProductScreen() {
       {/* Full-bleed gallery: the product is the hero. Back and cart float over it. */}
       <View style={{ width: galleryWidth, alignSelf: 'center' }}>
         <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onScroll={onGalleryScroll} scrollEventThrottle={64}>
-          {images.length ? images.map((uri, index) => <PressableScale key={`${uri}-${index}`} scaleTo={1} accessibilityRole="imagebutton" accessibilityLabel={`Zoom product image ${index + 1}`} onPress={() => { setImageIndex(index); setZoomVisible(true); }} style={{ width: galleryWidth }}><CatalogImage uri={uri} size={galleryWidth} rounded={false} /></PressableScale>) : <CatalogImage uri="" size={galleryWidth} rounded={false} />}
+          {video ? <View style={{ width: galleryWidth }}><ProductVideoSlide video={video} size={galleryWidth} active={imageIndex === 0} onPlayingChange={setVideoPlaying} /></View> : null}
+          {images.length ? images.map((uri, index) => <PressableScale key={`${uri}-${index}`} scaleTo={1} accessibilityRole="imagebutton" accessibilityLabel={`Zoom product image ${index + 1}`} onPress={() => { setImageIndex(index + videoOffset); setZoomVisible(true); }} style={{ width: galleryWidth }}><CatalogImage uri={uri} size={galleryWidth} rounded={false} /></PressableScale>) : <CatalogImage uri="" size={galleryWidth} rounded={false} />}
         </ScrollView>
         <View pointerEvents="box-none" style={{ position: 'absolute', top: 8, left: 8, right: 8, flexDirection: 'row', justifyContent: 'space-between' }}>
           <OnImageButton icon="ChevronLeft" accessibilityLabel="Go back" onPress={() => router.back()} />
           <OnImageButton icon="ShoppingCart" accessibilityLabel="Cart" badge={cartCount ? formatBadgeCount(cartCount) : undefined} onPress={() => router.push('/(tabs)/cart')} />
         </View>
-        {images.length > 1 ? <View accessibilityLabel={`Image ${imageIndex + 1} of ${images.length}`} style={{ position: 'absolute', right: 12, bottom: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.full, backgroundColor: withAlpha(tokens.surfaceRaised, 0.88) }}><Text style={[type.caption, { color: tokens.foreground, fontVariant: ['tabular-nums'] }]}>{imageIndex + 1} / {images.length}</Text></View> : null}
+        {slideCount > 1 && !videoPlaying ? <View accessibilityLabel={`${video && imageIndex === 0 ? 'Video' : 'Image'} ${imageIndex + 1} of ${slideCount}`} style={{ position: 'absolute', right: 12, bottom: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.full, backgroundColor: withAlpha(tokens.surfaceRaised, 0.88) }}><Text style={[type.caption, { color: tokens.foreground, fontVariant: ['tabular-nums'] }]}>{imageIndex + 1} / {slideCount}</Text></View> : null}
       </View>
       <View style={[contentStyle, { padding: 16, paddingTop: 20 }]}>
         <View style={{ gap: 8 }}>
@@ -361,7 +369,7 @@ export function ProductScreen() {
     <Modal visible={zoomVisible} transparent animationType="fade" onRequestClose={closeZoom}>
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, backgroundColor: tokens.background }}>
         <IconButton icon="X" variant="secondary" accessibilityLabel="Close image" onPress={closeZoom} style={{ position: 'absolute', top: 48, right: 16 }} />
-        <PressableScale scaleTo={1} accessibilityRole="button" accessibilityLabel={zoomed ? 'Zoom out product image' : 'Zoom product image'} onPress={() => setZoomed((value) => !value)} style={{ width: zoomSize, height: zoomSize, transform: [{ scale: zoomed ? 1.7 : 1 }] }}><CatalogImage uri={images[imageIndex] ?? ''} size={zoomSize} /></PressableScale>
+        <PressableScale scaleTo={1} accessibilityRole="button" accessibilityLabel={zoomed ? 'Zoom out product image' : 'Zoom product image'} onPress={() => setZoomed((value) => !value)} style={{ width: zoomSize, height: zoomSize, transform: [{ scale: zoomed ? 1.7 : 1 }] }}><CatalogImage uri={images[imageIndex - videoOffset] ?? ''} size={zoomSize} /></PressableScale>
         <AppText variant="small" tone="muted">Tap the image to {zoomed ? 'zoom out' : 'zoom in'}</AppText>
       </View>
     </Modal>
@@ -460,7 +468,7 @@ export function CartScreen() {
   const allSelected = Boolean(cart.data?.groups.length) && Boolean(cart.data?.groups.every((group) => group.items.every((item) => item.selected)));
   const hasItems = Boolean(cart.data?.groups.length);
   const overlay = <>
-    {hasItems && cart.data ? <BottomBar onHeight={setBarHeight} label={`Total · ${cart.data.selectedCount} item${cart.data.selectedCount === 1 ? '' : 's'}`} amount={cart.data.selectedSubtotal}
+    {hasItems && cart.data ? <BottomBar safeArea={false} onHeight={setBarHeight} label={`Total · ${cart.data.selectedCount} item${cart.data.selectedCount === 1 ? '' : 's'}`} amount={cart.data.selectedSubtotal}
       action={{ title: cart.data.selectedCount ? `Check out (${cart.data.selectedCount})` : 'Check out', onPress: checkout, disabled: !cart.data.selectedCount || update.isPending }} /> : null}
     <ToastAbove offset={hasItems ? barHeight : 0} visible={Boolean(pendingDelete)} message={`${pendingDelete?.name ?? 'Item'} removed`} actionLabel="Undo" onAction={() => { if (timer.current) clearTimeout(timer.current); setPendingDelete(null); }} onDismiss={() => { if (pendingDelete) finalizeDelete(pendingDelete); }} />
   </>;
@@ -793,11 +801,11 @@ function SuccessScene() {
   const reducedMotion = useReducedMotion();
   const [progress] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    const animation = Animated.timing(progress, { toValue: 1, duration: 400, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' });
+    const animation = Animated.timing(progress, { toValue: 1, duration: reducedMotion ? motion.fast : motion.hero, easing: standardEasing, useNativeDriver: Platform.OS !== 'web' });
     animation.start();
     return () => animation.stop();
-  }, [progress]);
-  const scale = reducedMotion ? 1 : progress.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] });
+  }, [progress, reducedMotion]);
+  const scale = reducedMotion ? 1 : progress.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] });
   // The art is decorative: the "Order placed" heading under it says what happened.
   return <Animated.View style={{ alignSelf: 'stretch', opacity: progress, transform: [{ scale }] }}>
     <Illustration name="success-order" />
@@ -820,7 +828,7 @@ export function OrderSuccessScreen() {
       <View style={{ alignItems: 'center', gap: 12, paddingTop: 32 }}>
         <SuccessScene />
         <AppText variant="h2" accessibilityRole="header" style={{ textAlign: 'center' }}>Order placed</AppText>
-        {params.total ? <Money amount={queryParams(params.total)} size="display" /> : null}
+        {params.total ? <Money amount={queryParams(params.total)} size="display" countUp="first" /> : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Text style={[type.small, { color: tokens.mutedForeground }]}>{orderNumber ? 'Order' : 'Order confirmed'}</Text>{orderNumber ? <MonoText selectable>{orderNumber}</MonoText> : null}</View>
         <AppText variant="small" tone="muted" style={{ textAlign: 'center', maxWidth: 300 }}>Your money is held safely until you confirm delivery.</AppText>
       </View>
